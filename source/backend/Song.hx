@@ -165,9 +165,19 @@ class Song
 			}
 		}
 		var thr:String = thrFor(formattedFolder, formattedSong);
+		// shit shit fuck fuck ass. songname check
+		if(thr == null && formattedSong.startsWith(formattedFolder) && !FileSystem.exists(_lastPath))
+		{
+			var part:String = firstPart(Paths.getPath('data/$formattedFolder'));
+			if(part != null)
+			{
+				if(notefield.chart.ThrChart.isThr(part)) thr = part;
+				else _lastPath = part;
+			}
+		}
 		if(thr != null)
 		{
-			// .thr wins, sorry json
+			// .thr is first priority
 			_lastPath = thr;
 			rawData = notefield.chart.ThrChart.songJson(thr);
 			_stripped = true;
@@ -190,6 +200,27 @@ class Song
 	}
 
 	#if sys
+	static function firstPart(dir:String):String
+	{
+		if(!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) return null;
+		var best:String = null;
+		var bestNum:Int = 0x7fffffff;
+		for(n in FileSystem.readDirectory(dir))
+		{
+			if(!notefield.chart.ChartLoader.isChart(n) || n.toLowerCase().startsWith('dialogue')) continue;
+			var base:String = haxe.io.Path.withoutExtension(n);
+			var num:Null<Int> = Std.parseInt(base.substr(base.lastIndexOf('-') + 1));
+			if(num == null) num = 0x7ffffffe;
+			// -1 before -10 pls
+			if(best == null || num < bestNum)
+			{
+				best = '$dir/$n';
+				bestNum = num;
+			}
+		}
+		return best;
+	}
+
 	public static function thrFor(folder:String, song:String):String
 	{
 		var thr:String = Paths.getPath('data/$folder/$song.thr');
