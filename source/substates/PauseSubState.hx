@@ -36,17 +36,12 @@ class PauseSubState extends MusicBeatSubstate
 		if(PlayState.chartingMode)
 		{
 			menuItemsOG.insert(2, 'Leave Charting Mode');
-			var num:Int = 0;
-			if(!PlayState.instance.startingSong)
-			{
-				num = 1;
-				menuItemsOG.insert(3, 'Skip Time');
-			}
-			menuItemsOG.insert(3 + num, 'End Song');
-			menuItemsOG.insert(4 + num, 'Toggle Practice Mode');
-			menuItemsOG.insert(5 + num, 'Toggle Botplay');
-		} else if(PlayState.instance.practiceMode && !PlayState.instance.startingSong)
 			menuItemsOG.insert(3, 'Skip Time');
+			menuItemsOG.insert(4, 'End Song');
+			menuItemsOG.insert(5, 'Toggle Practice Mode');
+			menuItemsOG.insert(6, 'Toggle Botplay');
+		}
+		else menuItemsOG.insert(3, 'Skip Time'); // always there now, go nuts
 		menuItems = menuItemsOG;
 
 		for (i in 0...Difficulty.list.length) {
@@ -212,8 +207,9 @@ class PauseSubState extends MusicBeatSubstate
 						curTime += 45000 * elapsed * (controls.UI_LEFT ? -1 : 1);
 					}
 
-					if(curTime >= FlxG.sound.music.length) curTime -= FlxG.sound.music.length;
-					else if(curTime < 0) curTime += FlxG.sound.music.length;
+					var len:Float = songLen();
+					if(curTime >= len) curTime -= len;
+					else if(curTime < 0) curTime += len;
 					updateSkipTimeText();
 				}
 		}
@@ -278,8 +274,14 @@ class PauseSubState extends MusicBeatSubstate
 					restartSong();
 					PlayState.chartingMode = false;
 				case 'Skip Time':
-					if(curTime < Conductor.songPosition)
+					// countdown hasnt even started the music yet so just restart from there
+					if(curTime < Conductor.songPosition || PlayState.instance.startingSong)
 					{
+						if(curTime <= 0 && PlayState.instance.startingSong)
+						{
+							close();
+							return;
+						}
 						PlayState.startOnTime = curTime;
 						restartSong(true);
 					}
@@ -389,6 +391,10 @@ class PauseSubState extends MusicBeatSubstate
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 	}
 
+	// FlxG.sound.music is still menu music during the countdown so grab the inst
+	inline function songLen():Float
+		return PlayState.instance.inst != null && PlayState.instance.inst.length > 0 ? PlayState.instance.inst.length : FlxG.sound.music.length;
+
 	function regenMenu():Void {
 		for (i in 0...grpMenuShit.members.length)
 		{
@@ -431,5 +437,5 @@ class PauseSubState extends MusicBeatSubstate
 	}
 
 	function updateSkipTimeText()
-		skipTimeText.text = FlxStringUtil.formatTime(Math.max(0, Math.floor(curTime / 1000)), false) + ' / ' + FlxStringUtil.formatTime(Math.max(0, Math.floor(FlxG.sound.music.length / 1000)), false);
+		skipTimeText.text = FlxStringUtil.formatTime(Math.max(0, Math.floor(curTime / 1000)), false) + ' / ' + FlxStringUtil.formatTime(Math.max(0, Math.floor(songLen() / 1000)), false);
 }
