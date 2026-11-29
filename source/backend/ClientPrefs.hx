@@ -102,6 +102,7 @@ import states.TitleState;
 	public var thrBundleSplit:Bool = false;
 	public var runSplitCharts:Bool = false;
 	public var singPoseLength:String = 'BPM Based';
+	public var maxRenderedNotes:Int = 0; // if the option is 0 then its unlimited.
 }
 
 class ClientPrefs {
