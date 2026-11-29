@@ -1379,6 +1379,8 @@ class PlayState extends MusicBeatState
     // Hi guys! Jordan Santiago here, and this comment is. uh
     // a comment. I exist. I contributed to Threadripper Engine.
 
+    // hi its me vani i am an absolute waste of space but here i am
+
     function startSong( ):Void
     {
         startingSong = false;
