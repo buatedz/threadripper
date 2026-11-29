@@ -25,6 +25,7 @@ class NotePack implements NoteSink
 
 	// stuff that doesnt fit (events in sectionNotes, extra fields), these become real notes
 	public var odds:Array<OddNote> = [];
+	var swapped:Bool = false;
 
 	public function new(cols:Int = 4)
 	{
@@ -74,7 +75,8 @@ class NotePack implements NoteSink
 		odds = [];
 
 		var swag:SwagSong = Song.fromObject(root, name);
-		if(legacy) convertLegacy(swag.notes);
+		if(legacy && !swapped) convertLegacy(swag.notes);
+		swapped = false;
 		if(swag.notes != null)
 		{
 			for(k => sec in swag.notes)
@@ -100,12 +102,19 @@ class NotePack implements NoteSink
 			{
 				var d:Int = ps.d[i];
 				var lane:Int = d & 0xFF;
-				var hit:Bool = lane < 4 ? must : !must;
-				ps.d[i] = (d & ~0xFF) | ((lane % 4) + (hit ? 0 : 4));
+				var to:Int = (lane % 4) + ((lane < 4 ? must : !must) ? 0 : 4);
+				if(to == lane) continue;
+				ps.d[i] = (d & ~0xFF) | to;
+				// just move the counts over, recount() walking 39m notes again was a whole extra load lol
+				account(ps.t[i], lane, -1);
+				account(ps.t[i], to, 1);
 			}
 		}
-		recount();
+		stamp++;
 	}
+
+	public function lanesDone()
+		swapped = true;
 
 	public inline function sec(i:Int):PackSec
 	{

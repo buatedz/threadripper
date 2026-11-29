@@ -212,6 +212,9 @@ class ThrChart
 			var exact = exactLengths(zip, prefix, part);
 			var ex:Int = 0;
 			var noteAt:Float = 0;
+			// old charts get their lanes swapped right here instead of another whole pass later
+			var legacy:Bool = !StringTools.startsWith(song.format != null ? Std.string(song.format) : '', 'psych_v1');
+			var must:Bool = false;
 
 			var file = new NotesFile();
 			var section:Int = -1;
@@ -221,7 +224,10 @@ class ThrChart
 				file.load(zip, notesName(prefix, f));
 				var data:Bytes = file.data;
 				for (i in 0...file.count) {
-					while(left <= 0 && section + 1 < secCount) left = secNotes(sec, ++section);
+					while(left <= 0 && section + 1 < secCount) {
+						left = secNotes(sec, ++section);
+						must = secs[section].mustHitSection == true;
+					}
 					left--;
 					var q:Int = file.at + i * REC;
 					var len:Float = data.getFloat(q + 8);
@@ -229,7 +235,13 @@ class ThrChart
 					noteAt++;
 					if(section < 0) continue;
 					var type:Int = data.getUInt16(q + 14);
-					sink.note(section, data.getDouble(q), data.getUInt16(q + 12), len, type > 0 && type < types.length ? types[type] : null);
+					var ty:Dynamic = type > 0 && type < types.length ? types[type] : null;
+					var t:Float = data.getDouble(q);
+					var lane:Int = data.getUInt16(q + 12);
+					// stuff that ends up in odds still goes through Song.convert, so leave those raw
+					if(legacy && lane <= 0xFF && !Math.isNaN(t) && (ty == null || Std.isOfType(ty, String)))
+						lane = (lane % 4) + ((lane < 4 ? must : !must) ? 0 : 4);
+					sink.note(section, t, lane, len, ty);
 				}
 				done += file.count;
 				if(onProgress != null && total > 0) onProgress(Math.min(1, done / total));
@@ -242,6 +254,7 @@ class ThrChart
 				var k:Int = Std.int(pair[0]);
 				if(k >= 0 && k < secs.length && Std.isOfType(pair[1], Array)) sink.odd(k, pair[1]);
 			}
+			if(legacy) sink.lanesDone();
 			zip.close();
 		} catch(e:Dynamic) {
 			zip.close();

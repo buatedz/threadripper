@@ -7,4 +7,7 @@ interface NoteSink
 	function note(sec:Int, time:Float, lane:Int, len:Float, type:Dynamic):Void;
 	// anything weird (events in sectionNotes, extra fields), the whole note as is
 	function odd(sec:Int, data:Array<Dynamic>):Void;
+	// lanes already got the old chart swap while reading, dont do it again
+	function lanesDone():Void;
 }
+// i had entered gorilla parkour mode once again. aaaaaaaaaaaaaaaaaaaaa
