@@ -273,6 +273,20 @@ class NotePack implements NoteSink
 		for(k in 0...secs.length) if(secs[k] != null && secs[k].unsorted) own(k).sort();
 	}
 
+	// for drawing straight off the arrays, binary search needs it in order
+	public function sorted(s:Int):PackSec
+	{
+		if(s < 0 || s >= secs.length) return null;
+		var ps:PackSec = secs[s];
+		if(ps == null || ps.t.length == 0) return null;
+		if(ps.unsorted)
+		{
+			ps = own(s);
+			ps.sort();
+		}
+		return ps;
+	}
+
 	public function take(s:Int):PackSec
 	{
 		if(s < 0 || s >= secs.length) return null;

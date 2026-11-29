@@ -3,6 +3,9 @@ package states.editors.content;
 import objects.Note;
 import flixel.FlxBasic;
 import flixel.group.FlxGroup.FlxTypedGroup;
+import flixel.graphics.frames.FlxFrame;
+import flixel.math.FlxMatrix;
+import openfl.geom.ColorTransform;
 
 // draws editor notes off a few shared sprites instead of one Note each
 // lane by lane so flixel batches them, stacked notes only draw once
@@ -25,6 +28,23 @@ class EditorNoteDraw extends FlxBasic
 	var reach:Array<Float> = [];
 	var lens:Array<Int> = [];
 	var top:Float = 0;
+
+	// whatever is still in the pack gets drawn straight off its arrays, no MetaNotes
+	public var ed:ChartingState;
+	var lastY:Array<Int> = [];
+	var labelOf:Array<Int> = [];
+	var headCache:Array<Note> = [];
+	var labels:Array<FlxText> = [];
+	var labelX:Array<Float> = [];
+	var labelY:Array<Float> = [];
+	var labelA:Array<Float> = [];
+	// packed heads get sorted into lanes first so the same shader draws back to back
+	var laneY:Array<Array<Float>> = [];
+	var laneA:Array<Array<Float>> = [];
+	var laneS:Array<Array<Note>> = [];
+
+	var mtx:FlxMatrix = new FlxMatrix();
+	var ct:ColorTransform = new ColorTransform();
 
 	public function new()
 	{
@@ -60,6 +80,7 @@ class EditorNoteDraw extends FlxBasic
 
 		drawn = evs.length;
 		for (arr in lanes) drawn += arr.length;
+		drawn += drawPacked(bot);
 		for (arr in lanes)
 		{
 			if(arr.length < 1) continue;
@@ -178,31 +199,173 @@ class EditorNoteDraw extends FlxBasic
 		return lo;
 	}
 
-	function drawHead(n:MetaNote)
+	@:privateAccess
+	function drawPacked(bot:Float):Int
 	{
-		var k:String = n.noteData + '|' + n.noteType;
+		if(ed == null || ed.pack == null || PlayState.SONG == null) return 0;
+		var pack:NotePack = ed.pack;
+		var times:Array<Float> = ed.cachedSectionTimes;
+		if(times == null || times.length < 2) return 0;
+		var cur:Int = ed.curSec;
+		var grid:Float = ChartingState.GRID_SIZE;
+		var zoom:Float = ed.curZoom;
+		var cols:Int = ChartingState.GRID_COLUMNS_PER_PLAYER;
+		var x0:Float = ed.gridBg.x + (ChartingState.SHOW_EVENT_COLUMN ? grid : 0);
+		var songPos:Float = Conductor.songPosition;
+
+		// same label numbers MetaNote would pick
+		labelOf.resize(0);
+		for (ty in pack.types) labelOf.push(ty == null || ed.noteTypes == null ? 0 : ed.noteTypes.indexOf(ty));
+		headCache.resize(0);
+		for (arr in laneY) arr.resize(0);
+		for (arr in laneA) arr.resize(0);
+		for (arr in laneS) arr.resize(0);
+		labels.resize(0);
+		labelX.resize(0);
+		labelY.resize(0);
+		labelA.resize(0);
+
+		var count:Int = 0;
+		for (s in cur - 1...cur + 2)
+		{
+			if(s < 0 || s >= times.length) continue;
+			if(s < cur && !(ed.showPreviousSection && ed.prevGridBg.visible)) continue;
+			if(s > cur && !(ed.showNextSection && ed.nextGridBg.visible)) continue;
+			var ps:NotePack.PackSec = pack.sorted(s);
+			if(ps == null) continue;
+			var cr:Float = ed.cachedSectionCrochets[s];
+			if(cr <= 0) continue;
+
+			var st:Float = times[s];
+			var k:Float = grid * 4 * zoom / cr;
+			var base:Float = ed.cachedSectionRow[s] * grid * zoom;
+			var step:Float = cr / 4;
+			var behind:Bool = s != cur;
+			var from:Float = st + (top - grid - base) / k;
+			var to:Float = st + (bot - base) / k;
+			var n:Int = ps.t.length;
+
+			// tails first, a hold can start 128 steps above the screen
+			var i:Int = ps.lower(from - step * 128);
+			while(i < n)
+			{
+				var t:Float = ps.t[i];
+				if(t > to) break;
+				var l:Float = ps.l[i];
+				var lane:Int = ps.d[i] & 0xFF;
+				i++;
+				if(l <= 0) continue;
+				var v:Float = Math.round(l / (step / 2)) * (step / 2);
+				if(Math.min(v, step * 128) <= 0) continue;
+				var h:Float = Math.max(grid / 4, (Math.round((v * grid + grid) / step) * zoom) - grid / 2);
+				var y:Float = Math.max((t - st) * k + base, -150);
+				if(y + grid + h < top) continue;
+				drawSusAt(x0 + grid * lane, y, h, behind ? 0.4 : (t >= songPos ? 1 : 0.6));
+			}
+
+			// heads, one per pixel per lane
+			for (q in 0...lastY.length) lastY[q] = -0x7FFFFFFF;
+			i = ps.lower(from);
+			while(i < n)
+			{
+				var t:Float = ps.t[i];
+				if(t > to) break;
+				var d:Int = ps.d[i];
+				i++;
+				var lane:Int = d & 0xFF;
+				var y:Float = Math.max((t - st) * k + base, -150);
+				var iy:Int = Std.int(y);
+				while(lastY.length <= lane) lastY.push(-0x7FFFFFFF);
+				if(lastY[lane] == iy) continue;
+				lastY[lane] = iy;
+
+				var ty:Int = d >>> 8;
+				var id:Int = ty * cols + lane % cols;
+				var spr:Note = headCache[id];
+				if(spr == null) headCache[id] = spr = headFor(lane % cols, pack.types[ty]);
+				var a:Float = behind ? 0.4 : (t >= songPos ? 1 : 0.6);
+				var x:Float = x0 + grid * lane;
+				while(laneY.length <= lane)
+				{
+					laneY.push([]);
+					laneA.push([]);
+					laneS.push([]);
+				}
+				laneY[lane].push(y);
+				laneA[lane].push(a);
+				laneS[lane].push(spr);
+				count++;
+
+				var num:Int = labelOf[ty];
+				if(num == 0) continue;
+				var txt:FlxText = MetaNote.noteTypeTexts.get(num);
+				if(txt == null || !txt.exists || !txt.visible) continue;
+				labels.push(txt);
+				labelX.push(x + grid/2 - txt.width/2);
+				labelY.push(y + grid/2 - txt.height/2);
+				labelA.push(a);
+			}
+		}
+
+		for (lane in 0...laneY.length)
+		{
+			var ys:Array<Float> = laneY[lane];
+			var x:Float = x0 + grid * lane;
+			for (j in 0...ys.length) placeHead(laneS[lane][j], x, ys[j], laneA[lane][j], 1);
+		}
+
+		// labels last so the heads still batch
+		for (j in 0...labels.length)
+		{
+			var txt:FlxText = labels[j];
+			txt.x = labelX[j];
+			txt.y = labelY[j];
+			txt.alpha = labelA[j];
+			txt.cameras = cameras;
+			txt.draw();
+		}
+		return count;
+	}
+
+	function headFor(data:Int, type:String):Note
+	{
+		var k:String = data + '|' + type;
 		var s:Note = heads.get(k);
 		if(s == null)
 		{
-			s = new Note(0, n.noteData, null, false, true);
-			s.noteType = n.noteType;
+			s = new Note(0, data, null, false, true);
+			s.noteType = type;
 			MetaNote.fit(s);
 			s.scrollFactor.x = 0;
 			s.active = false;
 			heads.set(k, s);
 		}
-		var grid:Float = ChartingState.GRID_SIZE;
-		s.x = n.x + (grid - s.width) / 2;
-		s.y = n.y + (grid - s.height) / 2;
-		var t:Float = n.tintAt == MetaNote.frame ? n.tint : 1;
-		var c:FlxColor = t >= 1 ? FlxColor.WHITE : FlxColor.fromRGBFloat(t, t, t);
-		if(s.color != c) s.color = c;
-		s.alpha = n.alpha;
-		s.cameras = cameras;
-		s.draw();
+		return s;
 	}
 
-	function drawSus(n:MetaNote)
+	// FlxSprite.drawComplex minus everything a chart note never uses, straight into the camera's quad batch
+	function placeHead(s:Note, x:Float, y:Float, a:Float, t:Float)
+	{
+		var cam:FlxCamera = cameras[0];
+		var f:FlxFrame = s.frame;
+		if(f == null || cam == null) return;
+		var grid:Float = ChartingState.GRID_SIZE;
+		f.prepareMatrix(mtx);
+		mtx.translate(-s.origin.x, -s.origin.y);
+		mtx.scale(s.scale.x, s.scale.y);
+		mtx.translate(x + (grid - s.width) / 2 - s.offset.x + s.origin.x, y + (grid - s.height) / 2 - s.offset.y + s.origin.y - cam.scroll.y);
+		ct.redMultiplier = ct.greenMultiplier = ct.blueMultiplier = t;
+		ct.alphaMultiplier = a;
+		cam.drawPixels(f, null, mtx, ct, s.blend, s.antialiasing, s.shader);
+	}
+
+	function drawHead(n:MetaNote)
+		placeHead(headFor(n.noteData, n.noteType), n.x, n.y, n.alpha, n.tintAt == MetaNote.frame ? n.tint : 1);
+
+	inline function drawSus(n:MetaNote)
+		drawSusAt(n.x, n.y, n.susH, n.alpha);
+
+	function drawSusAt(x:Float, y:Float, h:Float, a:Float)
 	{
 		if(sus == null)
 		{
@@ -211,11 +374,11 @@ class EditorNoteDraw extends FlxBasic
 			sus.active = false;
 		}
 		var grid:Float = ChartingState.GRID_SIZE;
-		sus.setGraphicSize(8, n.susH);
+		sus.setGraphicSize(8, h);
 		sus.updateHitbox();
-		sus.x = n.x + grid/2 - sus.width/2;
-		sus.y = n.y + grid/2;
-		sus.alpha = n.alpha;
+		sus.x = x + grid/2 - sus.width/2;
+		sus.y = y + grid/2;
+		sus.alpha = a;
 		sus.cameras = cameras;
 		sus.draw();
 	}
@@ -229,6 +392,8 @@ class EditorNoteDraw extends FlxBasic
 	override function destroy()
 	{
 		clearHeads();
+		headCache = null;
+		ed = null;
 		sus = flixel.util.FlxDestroyUtil.destroy(sus);
 		groups = null;
 		taps = holds = null;

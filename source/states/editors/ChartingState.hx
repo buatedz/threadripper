@@ -313,6 +313,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		behindRenderedNotes.active = curRenderedNotes.active = false;
 		noteDraw = new EditorNoteDraw();
 		noteDraw.groups = [behindRenderedNotes, curRenderedNotes];
+		noteDraw.ed = this;
 		add(noteDraw);
 		add(movingNotes);
 
@@ -799,6 +800,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					trace('Vortex editor press at time: $strumTime');
 					var deletedNotes:Array<MetaNote> = [];
 					var addedNotes:Array<MetaNote> = [];
+					liveCur();
 					for (num => press in _keysPressedBuffer)
 					{
 						if(!press) continue;
@@ -1045,6 +1047,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				}
 				else if(FlxG.keys.justPressed.A) // Select All (Ctrl + A)
 				{
+					liveCur();
 					var sel = selectedNotes;
 					selectedNotes = curRenderedNotes.members.copy();
 					addUndoAction(SELECT_NOTE, {old: sel, current: selectedNotes.copy()});
@@ -1142,6 +1145,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		{
 			if(FlxG.mouse.releasedRight)
 			{
+				liveCur();
 				var sel = selectedNotes.copy();
 				updateSelectionBox();
 				if(!FlxG.keys.pressed.SHIFT && !holdingAlt)
@@ -1298,6 +1302,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				}
 				else if(FlxG.mouse.x >= gridBg.x && FlxG.mouse.x < gridBg.x + gridBg.width)
 				{
+					liveCur();
 					var closeNotes:Array<MetaNote> = curRenderedNotes.members.filter(function(note:MetaNote)
 					{
 						var chartY:Float = FlxG.mouse.y - note.chartY;
@@ -1479,6 +1484,46 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						{
 							strumNote.playAnim('confirm', true);
 							strumNote.resetAnim = Math.max(Conductor.stepCrochet * 1.25, note.sustainLength) / 1000 / playbackRate;
+						}
+					}
+				}
+			}
+
+			// fat sections have no MetaNotes, hit them straight off the pack
+			if(pack != null && (canPlayHitSound || vortexPlaying))
+			{
+				var ps:NotePack.PackSec = pack.sorted(curSec);
+				var pi:Int = ps != null ? ps.lower(tFrom) : 0;
+				while(ps != null && pi < ps.t.length)
+				{
+					var t:Float = ps.t[pi];
+					var lane:Int = ps.d[pi] & 0xFF;
+					var len:Float = ps.l[pi];
+					pi++;
+					if(t > tTo || t >= secEnd) break;
+					if(Conductor.songPosition <= t || lastTime > t) continue;
+
+					var must:Bool = lane < GRID_COLUMNS_PER_PLAYER;
+					if(canPlayHitSound)
+					{
+						if(hitSoundPlayer && must)
+						{
+							FlxG.sound.play(Paths.sound('hitsound'), hitsoundPlayerStepper.value);
+							hitSoundPlayer = false;
+						}
+						else if(hitSoundOpp && !must)
+						{
+							FlxG.sound.play(Paths.sound('hitsound'), hitsoundOpponentStepper.value);
+							hitSoundOpp = false;
+						}
+					}
+					if(vortexPlaying)
+					{
+						var strumNote:StrumNote = strumLineNotes.members[lane];
+						if(strumNote != null)
+						{
+							strumNote.playAnim('confirm', true);
+							strumNote.resetAnim = Math.max(Conductor.stepCrochet * 1.25, len) / 1000 / playbackRate;
 						}
 					}
 				}
@@ -2012,8 +2057,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	{
 		if(pack == null || PlayState.SONG == null || PlayState.SONG.notes.length < 1 || cachedSectionTimes.length < 2) return;
 		var last:Int = PlayState.SONG.notes.length - 1;
-		var lo:Int = Std.int(Math.max(0, curSec - 1));
-		var hi:Int = Std.int(Math.min(last, curSec + 1));
+		// prev/next sections just get drawn off the pack now
+		var lo:Int = Std.int(FlxMath.bound(curSec, 0, last));
+		var hi:Int = lo;
 		var from:Float = lo > 0 ? cachedSectionTimes[lo] : Math.NEGATIVE_INFINITY;
 		var to:Float = hi < last ? cachedSectionTimes[hi + 1] : Math.POSITIVE_INFINITY;
 
@@ -2038,7 +2084,26 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			notes[k++] = n;
 		}
 		if(k < len) notes.resize(k);
-		takeSecs(lo, hi);
+		if(!isFlat(lo)) takeSecs(lo, hi);
+	}
+
+	// sections fatter than this stay in the pack until you actually touch them
+	inline static var FLAT_AT:Int = 1000;
+	function isFlat(s:Int):Bool
+	{
+		if(pack == null || s < 0 || s >= pack.secs.length) return false;
+		var ps:NotePack.PackSec = pack.secs[s];
+		return ps != null && ps.t.length > FLAT_AT;
+	}
+
+	// someone wants to click/select/edit the current section, make it real notes
+	function liveCur()
+	{
+		if(pack == null || curSec < 0 || curSec >= pack.secs.length) return;
+		var ps:NotePack.PackSec = pack.secs[curSec];
+		if(ps == null || ps.t.length == 0) return;
+		takeSecs(curSec, curSec);
+		softReloadNotes(true);
 	}
 
 	inline function packNote(n:MetaNote):Bool
@@ -2177,6 +2242,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	function curSecNotes():Array<MetaNote>
 	{
+		liveCur();
 		var lo:Float = getMinNoteTime(curSec);
 		var hi:Float = getMaxNoteTime(curSec);
 		var out:Array<MetaNote> = [];
@@ -3636,6 +3702,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		});
 		var clearButton:PsychUIButton = new PsychUIButton(objX + 200, objY, 'Clear', function()
 		{
+			liveCur();
 			var gone:haxe.ds.ObjectMap<MetaNote, Bool> = new haxe.ds.ObjectMap();
 			for (note in curRenderedNotes)
 			{
@@ -3675,6 +3742,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		objY += 40;
 		var swapSectionButton:PsychUIButton = new PsychUIButton(objX, objY, 'Swap Section', function()
 		{
+			liveCur();
 			var maxData:Int = GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS;
 			for (note in curRenderedNotes)
 			{
@@ -3690,6 +3758,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		});
 		var duetSectionButton:PsychUIButton = new PsychUIButton(objX + 100, objY, 'Duet Section', function()
 		{
+			liveCur();
 			var side:Int = -1;
 			for (note in curRenderedNotes.members)
 			{
@@ -3730,6 +3799,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		});
 		var mirrorNotesButton:PsychUIButton = new PsychUIButton(objX + 200, objY, 'Mirror Notes', function()
 		{
+			liveCur();
 			var maxData:Int = GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS;
 			for (note in curRenderedNotes)
 			{
@@ -5276,6 +5346,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		btnY += 20;
 		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Select All', function()
 		{
+			liveCur();
 			var sel = selectedNotes;
 			selectedNotes = curRenderedNotes.members.copy();
 			addUndoAction(SELECT_NOTE, {old: sel, current: selectedNotes.copy()});
