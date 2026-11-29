@@ -116,6 +116,19 @@ class NotePack implements NoteSink
 	public function lanesDone()
 		swapped = true;
 
+	// grab the whole thing up front, growing by push with the gc off leaves every old buffer lying around
+	public function reserve(s:Int, n:Int)
+	{
+		if(s < 0 || n <= 0) return;
+		#if cpp
+		var ps:PackSec = own(s);
+		n += ps.t.length;
+		cpp.NativeArray.reserve(ps.t, n);
+		cpp.NativeArray.reserve(ps.d, n);
+		cpp.NativeArray.reserve(ps.l, n);
+		#end
+	}
+
 	public inline function sec(i:Int):PackSec
 	{
 		while(secs.length <= i) secs.push(new PackSec());

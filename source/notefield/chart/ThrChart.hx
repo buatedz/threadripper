@@ -215,6 +215,10 @@ class ThrChart
 			// old charts get their lanes swapped right here instead of another whole pass later
 			var legacy:Bool = !StringTools.startsWith(song.format != null ? Std.string(song.format) : '', 'psych_v1');
 			var must:Bool = false;
+			for (k in 0...secCount) {
+				var n:Float = secNotes(sec, k);
+				if(n > 0) sink.reserve(k, Std.int(Math.min(n, 0x7FFFFFFF)));
+			}
 
 			var file = new NotesFile();
 			var section:Int = -1;

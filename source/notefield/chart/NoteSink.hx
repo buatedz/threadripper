@@ -9,5 +9,7 @@ interface NoteSink
 	function odd(sec:Int, data:Array<Dynamic>):Void;
 	// lanes already got the old chart swap while reading, dont do it again
 	function lanesDone():Void;
+	// how many notes a section is about to get, if the format knows
+	function reserve(sec:Int, count:Int):Void;
 }
 // i had entered gorilla parkour mode once again. aaaaaaaaaaaaaaaaaaaaa
