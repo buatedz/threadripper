@@ -1,7 +1,8 @@
 ### FNF-Specific
 # File used for the NG API. Should not be shared with others.
 APIStuff.hx
-
+# kai cenat with da bros
+setup-libraries.bat
 ### VS Code
 export/*
 .vscode/*

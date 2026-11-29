@@ -3,9 +3,9 @@
 ![version](https://img.shields.io/badge/version-0.4.1-red)
 ![psych](https://img.shields.io/badge/based%20on-psych%20engine%201.0.4-blueviolet)
 ![haxe](https://img.shields.io/badge/haxe-4.3.4%2B-orange?logo=haxe&logoColor=white)
-![lime](https://img.shields.io/badge/lime-8.1.2-green)
-![openfl](https://img.shields.io/badge/openfl-9.3.3-blue)
-![flixel](https://img.shields.io/badge/flixel-5.6.1-lightblue)
+![lime](https://img.shields.io/badge/lime-funkin%20fork-green)
+![openfl](https://img.shields.io/badge/openfl-funkin%20fork-blue)
+![flixel](https://img.shields.io/badge/flixel-funkin%20fork-lightblue)
 ![platforms](https://img.shields.io/badge/platforms-windows%20%7C%20mac%20%7C%20linux-lightgrey)
 ![license](https://img.shields.io/badge/license-apache%202.0-yellow)
 
@@ -67,22 +67,26 @@ you can have multiple charts in a songs folder and with **Run Split Charts** on 
 you need haxe 4.3.4 or newer and git. get haxe from [haxe.org](https://haxe.org/download/)
 
 ### libraries
+the engine uses FunkinCrew's forks of lime, openfl, flixel, flixel-addons and hxcpp now (same ones base game fnf uses), all pinned in `hmm.json`
 
-run:
+in the threadripper folder run:
 ```sh
+haxelib install hmm
 haxelib run hmm install
 ```
 
-if you don't have hmm installed:
-```sh
-haxelib install hmm
-```
+full list:
+- lime, openfl, flixel, flixel-addons, hxcpp, funkin.vis, grig.audio (FunkinCrew forks)
+- flixel-tools 1.5.1, hscript-iris 1.1.3, tjson 1.4.0, hxdiscord_rpc 1.2.4
+- hxvlc (lunartisticz fork), hxflac (GreenColdTea), flxanimate (Dot-Stuff), linc_luajit (superpowers04)
 
-### FOR PEOPLE THAT GET "Error while running command - haxelib path hxflac"
-go out of the threadripper folder in cmd, and run:
+#### hxcpp from git
+since hxcpp comes from git u gotta compile its build tool once or nothing builds:
 ```sh
-haxelib git hxflac https://github.com/GreenColdTea/hxflac
+cd .haxelib/hxcpp/git/tools/hxcpp
+haxe compile.hxml
 ```
+(if u installed globally its `<your haxelib folder>/hxcpp/git/tools/hxcpp` instead)
 
 ### windows
 you need visual studio (2022 community is fine) with the **MSVC C++ build tools** and a **windows 10/11 sdk**. without msvc it wont build at all
