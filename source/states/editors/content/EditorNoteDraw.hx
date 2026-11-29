@@ -9,6 +9,7 @@ import openfl.geom.ColorTransform;
 
 // draws editor notes off a few shared sprites instead of one Note each
 // lane by lane so flixel batches them, stacked notes only draw once
+@:access(states.editors.ChartingState)
 class EditorNoteDraw extends FlxBasic
 {
 	public var groups:Array<FlxTypedGroup<MetaNote>> = [];
@@ -199,7 +200,6 @@ class EditorNoteDraw extends FlxBasic
 		return lo;
 	}
 
-	@:privateAccess
 	function drawPacked(bot:Float):Int
 	{
 		if(ed == null || ed.pack == null || PlayState.SONG == null) return 0;
