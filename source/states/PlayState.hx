@@ -1254,6 +1254,9 @@ class PlayState extends MusicBeatState
 		callOnScripts('onSkipDialogue', [dialogueCount]);
 	}
 
+	//Hi guys! Jordan Santiago here, and this comment is. uh
+	//a comment. I exist. I contributed to Threadripper Engine.
+
 	function startSong():Void
 	{
 		startingSong = false;
