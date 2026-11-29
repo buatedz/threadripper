@@ -16,7 +16,7 @@ class CustomFadeTransition extends MusicBeatSubstate
 	// diamond shit
 	var tiles:FlxTypedGroup<FlxSprite>;
 	var tileDelays:Array<Float> = [];
-	var startTime:Int = 0;
+	var startTime:Float = 0.0;
 	var duration:Float = 0.5;
 	var tileAnimTime:Float = 0.25;
 

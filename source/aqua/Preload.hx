@@ -55,7 +55,7 @@ class Preload extends FlxBasePreloader
 	var barFill:Sprite;
 	var frameTimer:Float = 0;
 	var currentFrame:Int = 0;
-	var lastTime:Int = 0;
+	var lastTime:Float = 0.0;
 
 	var fadeOverlay:Sprite;
 	var elapsedTotal:Float = 0;
@@ -159,7 +159,7 @@ class Preload extends FlxBasePreloader
 
 	override function update(Percent:Float):Void
 	{
-		var now:Int = Lib.getTimer();
+		var now:Float = Lib.getTimer();
 		var dt:Float = (now - lastTime) / 1000.0;
 		lastTime = now;
 

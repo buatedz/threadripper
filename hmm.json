@@ -2,23 +2,29 @@
   "dependencies": [
     {
       "name": "lime",
-      "type": "haxelib",
-      "version": "8.1.2"
+      "type":"git",
+      "dir":null,
+      "ref":"268dacfb2609766e14bef9ea5b669e91501852d2",
+      "url":"https://github.com/FunkinCrew/lime"
     },
     {
       "name": "openfl",
-      "type": "haxelib",
-      "version": "9.3.3"
+      "type": "git",
+      "ref": "74a51908a116d6df74be1083e219abb9fa057636",
+      "url": "https://github.com/FunkinCrew/openfl"
     },
     {
       "name": "flixel",
-      "type": "haxelib",
-      "version": "5.6.1"
+      "type": "git",
+      "ref": "141f23c400c0508c76d5a09a143f5ce6790f8122",
+      "url": "https://github.com/FunkinCrew/flixel"
     },
     {
       "name": "flixel-addons",
-      "type": "haxelib",
-      "version": "3.2.2"
+      "type": "git",
+      "dir": null,
+      "ref": "7628435364c4a45440d1e5db656741b66a8cd2ec",
+      "url": "https://github.com/FunkinCrew/flixel-addons"
     },
     {
       "name": "flixel-tools",
@@ -42,8 +48,10 @@
     },
     {
       "name": "hxvlc",
-      "type": "haxelib",
-      "version": "2.0.1"
+      "type": "git",
+      "dir": null,
+      "ref": "d6ff3acad78759f2ce3b11094cb779433b16802d",
+      "url": "https://github.com/lunartisticz/hxvlc"
     },
     {
       "name": "hxcpp",

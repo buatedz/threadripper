@@ -236,42 +236,31 @@ class ThrGame extends FlxGame
 	}
 
 	// same as flixel's but with the real timer, getTimer is whole ms so elapsed would be 0 most frames past 1000fps
-	override function onEnterFrame(_):Void
+	override function __enterFrame(deltaTime:Float):Void
 	{
-		var now = Timer.stamp() * 1000;
-		if(lastStamp < 0) lastStamp = now;
-		_elapsedMS = now - lastStamp;
+		var now = Timer.stamp();
+		if (lastStamp < 0) lastStamp = now;
+		var dtMS:Float = (now - lastStamp) * 1000.0; // flxgame.update expects milliseconds
 		lastStamp = now;
+
 		ticks = getTicks();
-		_total = ticks;
 
 		#if FLX_SOUND_TRAY
-		if(soundTray != null && soundTray.active)
-			soundTray.update(_elapsedMS);
+		if (soundTray != null && soundTray.active)
+			soundTray.update(dtMS);
 		#end
 
-		if(_lostFocus && FlxG.autoPause) return;
+		if (_lostFocus && FlxG.autoPause) return;
 
-		if(FlxG.vcr.paused)
+		if (FlxG.vcr.paused)
 		{
-			if(FlxG.vcr.stepRequested)
+			if (FlxG.vcr.stepRequested)
 				FlxG.vcr.stepRequested = false;
 			else if (_nextState == null)
 				return;
 		}
 
-		if(FlxG.fixedTimestep)
-		{
-			_accumulator += _elapsedMS;
-			_accumulator = (_accumulator > _maxAccumulation) ? _maxAccumulation : _accumulator;
-			while (_accumulator >= _stepMS)
-			{
-				step();
-				_accumulator -= _stepMS;
-			}
-		}
-		else step();
-
+		update(dtMS);
 		draw();
 	}
 }

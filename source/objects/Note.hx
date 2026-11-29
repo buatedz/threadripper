@@ -59,6 +59,8 @@ class Note extends FlxSprite
 	public var tooLate:Bool = false;
 
 	public var wasGoodHit:Bool = false;
+	public var parentSL:Float = 0;
+	public var noteHoldSplash:SustainSplash;
 	public var missed:Bool = false;
 
 	public var ignoreNote:Bool = false;

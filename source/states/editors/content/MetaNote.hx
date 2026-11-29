@@ -230,7 +230,7 @@ class MetaNote extends FlxBasic
 	}
 
 	// stacked notes land on the same pixel, only draw one
-	static var _frame:Int = -1;
+	static var _frame:Float = -1.0;
 	static var _laneY:Array<Float> = [];
 
 	function offscreen():Bool

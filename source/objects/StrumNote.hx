@@ -1,171 +1,220 @@
 package objects;
 
 import backend.animation.PsychAnimationController;
-
 import shaders.RGBPalette;
 import shaders.RGBPalette.RGBShaderReference;
 
 class StrumNote extends FlxSprite
 {
-	public var rgbShader:RGBShaderReference;
-	public var resetAnim:Float = 0;
-	private var noteData:Int = 0;
-	public var direction:Float = 90;
-	public var downScroll:Bool = false;
-	public var sustainReduce:Bool = true;
-	private var player:Int;
-	
-	public var texture(default, set):String = null;
-	private function set_texture(value:String):String {
-		if(texture != value) {
-			texture = value;
-			reloadNote();
-		}
-		return value;
-	}
+    public var rgbShader:RGBShaderReference;
+    public var resetAnim:Float = 0;
 
-	public var useRGBShader:Bool = true;
-	public function new(x:Float, y:Float, leData:Int, player:Int) {
-		animation = new PsychAnimationController(this);
+    private var noteData:Int = 0;
 
-		rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(leData));
-		rgbShader.enabled = false;
-		if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) useRGBShader = false;
-		
-		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[leData];
-		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[leData];
-		
-		if(leData <= arr.length)
-		{
-			@:bypassAccessor
-			{
-				rgbShader.r = arr[0];
-				rgbShader.g = arr[1];
-				rgbShader.b = arr[2];
-			}
-		}
+    public var direction:Float = 90;
+    public var downScroll:Bool = false;
+    public var sustainReduce:Bool = true;
 
-		noteData = leData;
-		this.player = player;
-		this.noteData = leData;
-		this.ID = noteData;
-		super(x, y);
+    private var player:Int;
 
-		var skin:String = null;
-		if(PlayState.SONG != null && PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) skin = PlayState.SONG.arrowSkin;
-		else skin = Note.defaultNoteSkin;
+    public var texture( default, set ):String = null;
 
-		var customSkin:String = skin + Note.getNoteSkinPostfix();
-		if(Paths.fileExists('images/$customSkin.png', IMAGE)) skin = customSkin;
+    private function set_texture( value:String ):String
+    {
+        if( texture != value )
+        {
+            texture = value;
+            reloadNote( );
+        }
+        return value;
+    }
 
-		texture = skin; //Load texture and anims
-		scrollFactor.set();
-		playAnim('static');
-	}
+    public var useRGBShader:Bool = true;
 
-	public function reloadNote()
-	{
-		var lastAnim:String = null;
-		if(animation.curAnim != null) lastAnim = animation.curAnim.name;
+    // stolen code from s2x lfmao
+    static final CONFIRM_HOLD_TIME:Float = 0.15;
 
-		if(PlayState.isPixelStage)
-		{
-			loadGraphic(Paths.image('pixelUI/' + texture));
-			width = width / 4;
-			height = height / 5;
-			loadGraphic(Paths.image('pixelUI/' + texture), true, Math.floor(width), Math.floor(height));
+    var confirmHoldTimer:Float = -1;
 
-			antialiasing = false;
-			setGraphicSize(Std.int(width * PlayState.daPixelZoom));
+    public function new( x:Float, y:Float, leData:Int, player:Int )
+    {
+        animation = new PsychAnimationController( this );
 
-			animation.add('green', [6]);
-			animation.add('red', [7]);
-			animation.add('blue', [5]);
-			animation.add('purple', [4]);
-			switch (Math.abs(noteData) % 4)
-			{
-				case 0:
-					animation.add('static', [0]);
-					animation.add('pressed', [4, 8], 12, false);
-					animation.add('confirm', [12, 16], 24, false);
-				case 1:
-					animation.add('static', [1]);
-					animation.add('pressed', [5, 9], 12, false);
-					animation.add('confirm', [13, 17], 24, false);
-				case 2:
-					animation.add('static', [2]);
-					animation.add('pressed', [6, 10], 12, false);
-					animation.add('confirm', [14, 18], 12, false);
-				case 3:
-					animation.add('static', [3]);
-					animation.add('pressed', [7, 11], 12, false);
-					animation.add('confirm', [15, 19], 24, false);
-			}
-		}
-		else
-		{
-			frames = Paths.getSparrowAtlas(texture);
-			animation.addByPrefix('green', 'arrowUP');
-			animation.addByPrefix('blue', 'arrowDOWN');
-			animation.addByPrefix('purple', 'arrowLEFT');
-			animation.addByPrefix('red', 'arrowRIGHT');
+        rgbShader = new RGBShaderReference( this, Note.initializeGlobalRGBShader( leData ) );
+        rgbShader.enabled = false;
+        if( PlayState.SONG != null && PlayState.SONG.disableNoteRGB )
+            useRGBShader = false;
 
-			antialiasing = ClientPrefs.data.antialiasing;
-			setGraphicSize(Std.int(width * 0.7));
+        var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[leData];
+        if( PlayState.isPixelStage )
+            arr = ClientPrefs.data.arrowRGBPixel[leData];
 
-			switch (Math.abs(noteData) % 4)
-			{
-				case 0:
-					animation.addByPrefix('static', 'arrowLEFT');
-					animation.addByPrefix('pressed', 'left press', 24, false);
-					animation.addByPrefix('confirm', 'left confirm', 24, false);
-				case 1:
-					animation.addByPrefix('static', 'arrowDOWN');
-					animation.addByPrefix('pressed', 'down press', 24, false);
-					animation.addByPrefix('confirm', 'down confirm', 24, false);
-				case 2:
-					animation.addByPrefix('static', 'arrowUP');
-					animation.addByPrefix('pressed', 'up press', 24, false);
-					animation.addByPrefix('confirm', 'up confirm', 24, false);
-				case 3:
-					animation.addByPrefix('static', 'arrowRIGHT');
-					animation.addByPrefix('pressed', 'right press', 24, false);
-					animation.addByPrefix('confirm', 'right confirm', 24, false);
-			}
-		}
-		updateHitbox();
+        if( leData <= arr.length )
+        {
+            @:bypassAccessor
+            {
+                rgbShader.r = arr[0];
+                rgbShader.g = arr[1];
+                rgbShader.b = arr[2];
+            }
+        }
 
-		if(lastAnim != null)
-		{
-			playAnim(lastAnim, true);
-		}
-	}
+        noteData = leData;
+        this.player = player;
+        this.noteData = leData;
+        this.ID = noteData;
+        super( x, y );
 
-	public function playerPosition()
-	{
-		x += Note.swagWidth * noteData;
-		x += 50;
-		x += ((FlxG.width / 2) * player);
-	}
+        var skin:String = null;
+        if( PlayState.SONG != null && PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1 )
+            skin = PlayState.SONG.arrowSkin;
+        else
+            skin = Note.defaultNoteSkin;
 
-	override function update(elapsed:Float) {
-		if(resetAnim > 0) {
-			resetAnim -= elapsed;
-			if(resetAnim <= 0) {
-				playAnim('static');
-				resetAnim = 0;
-			}
-		}
-		super.update(elapsed);
-	}
+        var customSkin:String = skin + Note.getNoteSkinPostfix( );
+        if( Paths.fileExists( 'images/$customSkin.png', IMAGE ) )
+            skin = customSkin;
 
-	public function playAnim(anim:String, ?force:Bool = false) {
-		animation.play(anim, force);
-		if(animation.curAnim != null)
-		{
-			centerOffsets();
-			centerOrigin();
-		}
-		if(useRGBShader) rgbShader.enabled = (animation.curAnim != null && animation.curAnim.name != 'static');
-	}
+        this.animation.callback = onAnimationFrame;
+        this.animation.finishCallback = onAnimationFinished;
+
+        texture = skin; // Load texture and anims
+        scrollFactor.set( );
+        playAnim( 'static' );
+    }
+
+    function onAnimationFrame( name:String, frameNumber:Int, frameIndex:Int ):Void
+    {
+        // Do nothing.
+    }
+
+    function onAnimationFinished( name:String ):Void
+    {
+        if( player == 1 && name == 'confirm' )
+        {
+            confirmHoldTimer = 0;
+        }
+    }
+
+    public function reloadNote( )
+    {
+        var lastAnim:String = null;
+        if( animation.curAnim != null )
+            lastAnim = animation.curAnim.name;
+
+        if( PlayState.isPixelStage )
+        {
+            loadGraphic( Paths.image( 'pixelUI/' + texture ) );
+            width = width / 4;
+            height = height / 5;
+            loadGraphic( Paths.image( 'pixelUI/' + texture ), true, Math.floor( width ), Math.floor( height ) );
+
+            antialiasing = false;
+            setGraphicSize( Std.int( width * PlayState.daPixelZoom ) );
+
+            animation.add( 'green', [6] );
+            animation.add( 'red', [7] );
+            animation.add( 'blue', [5] );
+            animation.add( 'purple', [4] );
+            switch( Math.abs( noteData ) % 4 )
+            {
+                case 0:
+                    animation.add( 'static', [0] );
+                    animation.add( 'pressed', [4, 8], 12, false );
+                    animation.add( 'confirm', [12, 16], 24, false );
+                case 1:
+                    animation.add( 'static', [1] );
+                    animation.add( 'pressed', [5, 9], 12, false );
+                    animation.add( 'confirm', [13, 17], 24, false );
+                case 2:
+                    animation.add( 'static', [2] );
+                    animation.add( 'pressed', [6, 10], 12, false );
+                    animation.add( 'confirm', [14, 18], 12, false );
+                case 3:
+                    animation.add( 'static', [3] );
+                    animation.add( 'pressed', [7, 11], 12, false );
+                    animation.add( 'confirm', [15, 19], 24, false );
+            }
+        }
+        else
+        {
+            frames = Paths.getSparrowAtlas( texture );
+            animation.addByPrefix( 'green', 'arrowUP' );
+            animation.addByPrefix( 'blue', 'arrowDOWN' );
+            animation.addByPrefix( 'purple', 'arrowLEFT' );
+            animation.addByPrefix( 'red', 'arrowRIGHT' );
+
+            antialiasing = ClientPrefs.data.antialiasing;
+            setGraphicSize( Std.int( width * 0.7 ) );
+
+            switch( Math.abs( noteData ) % 4 )
+            {
+                case 0:
+                    animation.addByPrefix( 'static', 'arrowLEFT' );
+                    animation.addByPrefix( 'pressed', 'left press', 24, false );
+                    animation.addByPrefix( 'confirm', 'left confirm', 24, false );
+                case 1:
+                    animation.addByPrefix( 'static', 'arrowDOWN' );
+                    animation.addByPrefix( 'pressed', 'down press', 24, false );
+                    animation.addByPrefix( 'confirm', 'down confirm', 24, false );
+                case 2:
+                    animation.addByPrefix( 'static', 'arrowUP' );
+                    animation.addByPrefix( 'pressed', 'up press', 24, false );
+                    animation.addByPrefix( 'confirm', 'up confirm', 24, false );
+                case 3:
+                    animation.addByPrefix( 'static', 'arrowRIGHT' );
+                    animation.addByPrefix( 'pressed', 'right press', 24, false );
+                    animation.addByPrefix( 'confirm', 'right confirm', 24, false );
+            }
+        }
+        updateHitbox( );
+
+        if( lastAnim != null )
+        {
+            playAnim( lastAnim, true );
+        }
+    }
+
+    public function playerPosition( )
+    {
+        x += Note.swagWidth * noteData;
+        x += 50;
+        x += ((FlxG.width / 2) * player);
+    }
+
+    public function playConfirm( ):Void
+    {
+        this.playAnim( 'confirm', true );
+        confirmHoldTimer = player == 1 ? -1 : 0;
+    }
+
+    override function update( elapsed:Float )
+    {
+        super.update( elapsed );
+
+        centerOrigin( );
+
+        if( confirmHoldTimer >= 0 )
+        {
+            confirmHoldTimer += elapsed;
+
+            if( confirmHoldTimer >= CONFIRM_HOLD_TIME )
+            {
+                confirmHoldTimer = -1;
+                playAnim( 'static' );
+            }
+        }
+    }
+
+    public function playAnim( anim:String, ?force:Bool = false )
+    {
+        animation.play( anim, force );
+        if( animation.curAnim != null )
+        {
+            centerOffsets( );
+            centerOrigin( );
+        }
+        if( useRGBShader )
+            rgbShader.enabled = (animation.curAnim != null && animation.curAnim.name != 'static');
+    }
 }

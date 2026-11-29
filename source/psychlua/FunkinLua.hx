@@ -1681,12 +1681,35 @@ class FunkinLua {
 		#end
 	}
 
-	function oldTweenFunction(tag:String, vars:String, tweenValue:Any, duration:Float, ease:String, funcName:String)
+		function oldTweenFunction(tag:String, vars:String, tweenValue:Any, duration:Float, ease:String, funcName:String)
 	{
 		var target:Dynamic = LuaUtils.tweenPrepare(tag, vars);
 		var variables = MusicBeatState.getVariables();
 		if(target != null)
 		{
+			if(funcName == 'doTweenAlpha' && Std.isOfType(target, flixel.FlxCamera))
+			{
+				var cam:flixel.FlxCamera = cast target;
+				var targetAlpha:Float = Reflect.field(tweenValue, 'alpha');
+				if(tag != null)
+				{
+					var originalTag:String = tag;
+					tag = LuaUtils.formatVariable('tween_$tag');
+					variables.set(tag, FlxTween.num(cam.alpha, targetAlpha, duration, {ease: LuaUtils.getTweenEaseByString(ease),
+						onComplete: function(twn:FlxTween)
+						{
+							variables.remove(tag);
+							if(PlayState.instance != null) PlayState.instance.callOnLuas('onTweenCompleted', [originalTag, vars]);
+						}
+					}, function(v:Float)
+					{
+						cam.alpha = v;
+					}));
+				}
+				else FlxTween.num(cam.alpha, targetAlpha, duration, {ease: LuaUtils.getTweenEaseByString(ease)}, function(v:Float) { cam.alpha = v; });
+				return tag;
+			}
+
 			if(tag != null)
 			{
 				var originalTag:String = tag;
