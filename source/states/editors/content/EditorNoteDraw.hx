@@ -53,7 +53,17 @@ class EditorNoteDraw extends FlxBasic
 		active = false;
 	}
 
+	// how long the last draw took, for the info box
+	public var ms:Float = 0;
+
 	override function draw()
+	{
+		var t0:Float = haxe.Timer.stamp();
+		drawAll();
+		ms = (haxe.Timer.stamp() - t0) * 1000;
+	}
+
+	function drawAll()
 	{
 		var cam:FlxCamera = cameras[0];
 		if(cam == null) return;
@@ -245,12 +255,25 @@ class EditorNoteDraw extends FlxBasic
 			var to:Float = st + (bot - base) / k;
 			var n:Int = ps.t.length;
 
-			// tails first, a hold can start 128 steps above the screen
+			// UGHH I FUCKING HATE YOU DIE PIECE OF SHIT
 			var i:Int = ps.lower(from - step * 128);
+			var row:Int = -0x7FFFFFFF;
+			var inRow:Int = 0;
 			while(i < n)
 			{
 				var t:Float = ps.t[i];
 				if(t > to) break;
+				var iy:Int = Std.int(Math.max((t - st) * k + base, -150));
+				if(iy != row)
+				{
+					row = iy;
+					inRow = 0;
+				}
+				else if(++inRow > MAX_ROW)
+				{
+					i = nextRow(ps, i, row, st, base, k);
+					continue;
+				}
 				var l:Float = ps.l[i];
 				var lane:Int = ps.d[i] & 0xFF;
 				i++;
@@ -266,15 +289,27 @@ class EditorNoteDraw extends FlxBasic
 			// heads, one per pixel per lane
 			for (q in 0...lastY.length) lastY[q] = -0x7FFFFFFF;
 			i = ps.lower(from);
+			row = -0x7FFFFFFF;
+			inRow = 0;
 			while(i < n)
 			{
 				var t:Float = ps.t[i];
 				if(t > to) break;
+				var y:Float = Math.max((t - st) * k + base, -150);
+				var iy:Int = Std.int(y);
+				if(iy != row)
+				{
+					row = iy;
+					inRow = 0;
+				}
+				else if(++inRow > MAX_ROW)
+				{
+					i = nextRow(ps, i, row, st, base, k);
+					continue;
+				}
 				var d:Int = ps.d[i];
 				i++;
 				var lane:Int = d & 0xFF;
-				var y:Float = Math.max((t - st) * k + base, -150);
-				var iy:Int = Std.int(y);
 				while(lastY.length <= lane) lastY.push(-0x7FFFFFFF);
 				if(lastY[lane] == iy) continue;
 				lastY[lane] = iy;
@@ -325,6 +360,16 @@ class EditorNoteDraw extends FlxBasic
 			txt.draw();
 		}
 		return count;
+	}
+
+	// every lane in a row shows up way before this in practice, anything past it is hidden under the first ones
+	inline static var MAX_ROW:Int = 48;
+
+	// first note whose y lands on the next pixel row
+	static function nextRow(ps:NotePack.PackSec, i:Int, row:Int, st:Float, base:Float, k:Float):Int
+	{
+		var j:Int = ps.lower(st + (row + 1 - base) / k);
+		return j > i ? j : i + 1;
 	}
 
 	function headFor(data:Int, type:String):Note

@@ -408,7 +408,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		selectionBox.visible = false;
 		add(selectionBox);
 
-		infoBox = new PsychUIBox(infoBoxPosition.x, infoBoxPosition.y, 270, 360, ['Information']);
+		infoBox = new PsychUIBox(infoBoxPosition.x, infoBoxPosition.y, 270, 400, ['Information']);
 		infoBox.scrollFactor.set();
 		infoBox.cameras = [camUI];
 		infoText = new FlxText(15, 15, 255, '', 16);
@@ -1419,9 +1419,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		recountNotes(elapsed);
 		var drawnNow:Int = noteDraw != null ? noteDraw.drawn : 0;
-		if(Conductor.songPosition != lastTime || forceDataUpdate || drawnNow != lastDrawn)
+		statTimer += elapsed;
+		if(Conductor.songPosition != lastTime || forceDataUpdate || drawnNow != lastDrawn || statTimer >= 0.5)
 		{
 			lastDrawn = drawnNow;
+			statTimer = 0;
 			var secEnd:Float = curSec + 1 < cachedSectionTimes.length ? cachedSectionTimes[curSec + 1] : Math.POSITIVE_INFINITY;
 			var secNotes:Int = curSec < cachedSectionTimes.length ? firstNoteAt(secEnd) - firstNoteAt(cachedSectionTimes[curSec]) : 0;
 			var curTime:String = FlxStringUtil.formatTime(Conductor.songPosition / 1000, true);
@@ -1436,7 +1438,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							  '\nBF: ${num(bfTotal())}' +
 							  '\nOpp: ${num(totalNotes() - bfTotal())}' +
 							  '\n\nRendered Notes: ${num(drawnNow)}' +
-							  '\nSection Notes: ${num(secNotes)}';
+							  '\nSection Notes: ${num(secNotes)}' +
+							  '\nFrame: ${CoolUtil.floorDecimal(frameMs, 1)}ms' +
+							  '\nDraw: ${CoolUtil.floorDecimal(drawMs, 1)}ms, notes ${CoolUtil.floorDecimal(noteDraw != null ? noteDraw.ms : 0, 1)}ms';
 
 			if(str != infoText.text)
 			{
@@ -1717,6 +1721,21 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var countTimer:Float = 0;
 	var bfCount:Int = 0;
 	var lastDrawn:Int = -1;
+	var statTimer:Float = 0;
+
+	// frame time readout in the info box, so we can actually see what's eating the fps on huge charts
+	var drawMs:Float = 0;
+	var frameMs:Float = 0;
+	var lastFrame:Float = -1;
+	override function draw()
+	{
+		var t0:Float = haxe.Timer.stamp();
+		// flixel caps elapsed at 0.1 so it lies once things get really slow
+		if(lastFrame >= 0) frameMs = (t0 - lastFrame) * 1000;
+		lastFrame = t0;
+		super.draw();
+		drawMs = (haxe.Timer.stamp() - t0) * 1000;
+	}
 	var oppCount:Int = 0;
 	var countPos:Int = 0;
 	var countP:Int = 0;
@@ -2639,6 +2658,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		jobRunning = false;
 		MetaNote.offThread = false;
 		jobBg.visible = jobTxt.visible = false;
+		// gc was off the whole job, dump everything it left lying around before it eats all the ram
+		#if cpp
+		cpp.vm.Gc.run(true);
+		cpp.vm.Gc.compact();
+		#end
 		var cb:Void->Void = jobDone;
 		jobDone = null;
 		jobProgress = null;

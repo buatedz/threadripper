@@ -197,6 +197,7 @@ class ThrChart
 		var song:Dynamic = haxe.Json.parse(songJson(path)).song;
 		var secs:Array<Dynamic> = song.notes;
 		var zip = new ZipReader(diskPath(path));
+		var feed:NoteFeed = null;
 		try {
 			var part:Dynamic = partIn(metaOf(zip, path), path);
 			var prefix:String = part.prefix != null ? part.prefix : '';
@@ -220,12 +221,16 @@ class ThrChart
 				if(n > 0) sink.reserve(k, Std.int(Math.min(n, 0x7FFFFFFF)));
 			}
 
-			var file = new NotesFile();
+			var plain:Array<Bool> = [for (x in types) x == null || Std.isOfType(x, String)];
+
+			// unzipping was half the load, so a few threads unzip the next files while we pack this one
+			var files:Int = part.noteFiles != null ? Std.int(part.noteFiles) : 0;
+			feed = new NoteFeed(diskPath(path), prefix, files, notefield.Playfield.threads() - 1);
 			var section:Int = -1;
 			var left:Float = 0;
 			var done:Float = 0;
-			for (f in 0...(part.noteFiles != null ? Std.int(part.noteFiles) : 0)) {
-				file.load(zip, notesName(prefix, f));
+			for (f in 0...files) {
+				var file:NotesFile = feed.get(f);
 				var data:Bytes = file.data;
 				for (i in 0...file.count) {
 					while(left <= 0 && section + 1 < secCount) {
@@ -239,15 +244,17 @@ class ThrChart
 					noteAt++;
 					if(section < 0) continue;
 					var type:Int = data.getUInt16(q + 14);
-					var ty:Dynamic = type > 0 && type < types.length ? types[type] : null;
+					var known:Bool = type > 0 && type < types.length;
+					var ty:Dynamic = known ? types[type] : null;
 					var t:Float = data.getDouble(q);
 					var lane:Int = data.getUInt16(q + 12);
 					// stuff that ends up in odds still goes through Song.convert, so leave those raw
-					if(legacy && lane <= 0xFF && !Math.isNaN(t) && (ty == null || Std.isOfType(ty, String)))
+					if(legacy && lane <= 0xFF && !Math.isNaN(t) && (!known || plain[type]))
 						lane = (lane % 4) + ((lane < 4 ? must : !must) ? 0 : 4);
 					sink.note(section, t, lane, len, ty);
 				}
 				done += file.count;
+				feed.give(f, file);
 				if(onProgress != null && total > 0) onProgress(Math.min(1, done / total));
 			}
 
@@ -261,6 +268,7 @@ class ThrChart
 			if(legacy) sink.lanesDone();
 			zip.close();
 		} catch(e:Dynamic) {
+			if(feed != null) feed.stop = true;
 			zip.close();
 			throw e;
 		}
@@ -436,9 +444,100 @@ class ThrChart
 }
 
 // one notes-NNNNN.bin, unpacked, buffers get reused
+// unzips notes-xxxxx.bin on a few threads ahead of whoever reads them, still handed out in order
+@:access(notefield.chart.ThrChart)
+class NoteFeed
+{
+	var path:String;
+	var prefix:String;
+	var files:Int;
+	var ready:Array<NotesFile>;
+	var spare:Array<NotesFile> = [];
+	var lock:sys.thread.Mutex = new sys.thread.Mutex();
+	var ping:sys.thread.Lock = new sys.thread.Lock();
+	var next:Int = 0;
+	var ahead:Int = 0;
+	var maxAhead:Int;
+	var err:Dynamic = null;
+	public var stop:Bool = false;
+
+	public function new(path:String, prefix:String, files:Int, threads:Int)
+	{
+		this.path = path;
+		this.prefix = prefix;
+		this.files = files;
+		ready = [for (_ in 0...files) null];
+		if(threads > 6) threads = 6; // past this its just ram
+		if(threads < 1) threads = 1;
+		if(threads > files) threads = files;
+		maxAhead = threads * 2;
+		for (_ in 0...threads) sys.thread.Thread.create(work);
+	}
+
+	function work()
+	{
+		var zip:ZipReader = null;
+		try {
+			zip = new ZipReader(path); // own handle, reads seek so they cant share one
+			while(true) {
+				lock.acquire();
+				if(stop || err != null || next >= files) {
+					lock.release();
+					break;
+				}
+				if(ahead >= maxAhead) {
+					lock.release();
+					Sys.sleep(0.001);
+					continue;
+				}
+				var f:Int = next++;
+				ahead++;
+				var nf:NotesFile = spare.length > 0 ? spare.pop() : new NotesFile();
+				lock.release();
+
+				nf.load(zip, ThrChart.notesName(prefix, f));
+				lock.acquire();
+				ready[f] = nf;
+				lock.release();
+				ping.release();
+			}
+		} catch(e:Dynamic) {
+			lock.acquire();
+			if(err == null) err = e;
+			lock.release();
+			ping.release();
+		}
+		if(zip != null) zip.close();
+	}
+
+	public function get(f:Int):NotesFile
+	{
+		while(true) {
+			lock.acquire();
+			var nf:NotesFile = ready[f];
+			var e:Dynamic = err;
+			lock.release();
+			if(nf != null) return nf;
+			if(e != null) throw e;
+			ping.wait(0.05);
+		}
+	}
+
+	// done with it, back in the pile for the next file
+	public function give(f:Int, nf:NotesFile)
+	{
+		lock.acquire();
+		ready[f] = null;
+		spare.push(nf);
+		ahead--;
+		lock.release();
+	}
+}
+
 class NotesFile
 {
 	public var data:Bytes;
+	var flat:Bytes;
 	public var at:Int = 0;
 	public var count:Int = 0;
 
@@ -465,7 +564,8 @@ class NotesFile
 		data = raw;
 		at = 32;
 		if (raw.getInt32(24) & 1 != 0) {
-			data = Bytes.alloc(count * 16);
+			if(flat == null || flat.length < count * 16) flat = Bytes.alloc(count * 16);
+			data = flat;
 			ThrChart.unfilter(raw, 32, data, 0, count, 16);
 			at = 0;
 		}
