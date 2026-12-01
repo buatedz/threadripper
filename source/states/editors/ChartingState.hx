@@ -2682,17 +2682,27 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var p:NotePack = new NotePack(GRID_COLUMNS_PER_PLAYER);
 		var prog:Float = 0;
 		runJob('Reading chart', function() {
-			parsed = PackCache.load(path, p, v -> prog = v);
+			try parsed = PackCache.load(path, p, v -> prog = v) catch(e:Dynamic) {
+				trace('editor cache didnt work out: $e');
+				parsed = null;
+			}
 			if(parsed != null) return;
 			p = new NotePack(GRID_COLUMNS_PER_PLAYER);
 			prog = 0;
 
-			var root:Dynamic = notefield.chart.ThrChart.isThr(path)
+			var thr:Bool = notefield.chart.ThrChart.isThr(path);
+			var root:Dynamic = thr
 				? notefield.chart.ThrChart.editorPack(path, p, v -> prog = v)
 				: notefield.chart.JsonChart.editorLoad(path, p, v -> prog = v);
+			if(thr && root != null && Type.typeof(Reflect.field(root, 'song')) == TObject)
+			{
+				var inner:Dynamic = Reflect.field(root, 'song');
+				var name:Dynamic = Reflect.field(inner, 'song');
+				Reflect.setField(root, 'song', Std.isOfType(name, String) ? name : haxe.io.Path.withoutExtension(haxe.io.Path.withoutDirectory(notefield.chart.ThrChart.diskPath(path))));
+			}
 			var sub:Dynamic = root;
 			if(root != null && Reflect.hasField(root, 'song') && Type.typeof(Reflect.field(root, 'song')) == TObject) sub = Reflect.field(root, 'song');
-			if(sub != null && sub.notes != null && !Std.isOfType(sub.notes, Array))
+			if(!thr && sub != null && sub.notes != null && !Std.isOfType(sub.notes, Array))
 			{
 				// v-slice or something weird, old slow way
 				p = new NotePack(GRID_COLUMNS_PER_PLAYER);
