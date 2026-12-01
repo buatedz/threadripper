@@ -3,6 +3,7 @@ package notefield.chart;
 import notefield.cache.BinCache;
 import notefield.cache.BinCache.CacheEntry;
 
+// andre nicholas junior i never let you use my notefield remove it NOWWW wwwwww
 class ChartLoader
 {
 	public static var status:String = null;
