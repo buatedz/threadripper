@@ -161,7 +161,7 @@ class PackCache
 
 		var head:String = haxe.Json.stringify({
 			song: song,
-			odds: [for (o in p.odds) [o.sec, o.data]],
+			odds: [for (o in p.odds) ([o.sec, o.data] : Array<Dynamic>)],
 			types: p.types,
 			sizes: sizes,
 			lanes: p.lanes,
