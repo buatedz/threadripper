@@ -212,6 +212,42 @@ class BinCache
 		return entry;
 	}
 
+	public function storeRaw(key:String, stamp:String, blocks:Array<Bytes>, lens:Array<Int>, raws:Array<Int>):Void
+	{
+		lock.acquire();
+		try {
+			var f:Int = openForWrite();
+			try {
+				var entry:CacheEntry = new CacheEntry();
+				entry.key = key;
+				entry.stamp = stamp;
+				entry.meta = new ChartMeta();
+				var at:Float = fileEnd;
+				Native.seek(f, at);
+				for (k in 0...blocks.length) {
+					Native.write(f, blocks[k], 0, lens[k]);
+					var info:BlockInfo = new BlockInfo();
+					info.offset = at;
+					info.comp = lens[k];
+					info.raw = raws[k];
+					entry.blocks.push(info);
+					at += lens[k];
+				}
+				entries.set(key, entry);
+				writeIndex(f, at);
+				Native.close(f);
+			} catch(e:Dynamic) {
+				Native.close(f);
+				throw e;
+			}
+		} catch(e:Dynamic) {
+			lock.release();
+			throw e;
+		}
+		lock.release();
+		maybeCompact();
+	}
+
 	function openForWrite():Int
 	{
 		var f:Int = -1;

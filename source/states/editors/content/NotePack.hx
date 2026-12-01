@@ -113,6 +113,19 @@ class NotePack implements NoteSink
 		stamp++;
 	}
 
+	public function restore(list:Array<PackSec>, typeList:Array<String>, laneCounts:Array<Float>, p:Array<Int>, o:Array<Int>, total:Float)
+	{
+		secs = list;
+		types = typeList;
+		typeIds = new Map();
+		for (i in 1...types.length) if(types[i] != null) typeIds.set(types[i], i);
+		lanes = laneCounts;
+		slotP = p;
+		slotO = o;
+		count = total;
+		stamp++;
+	}
+
 	public function lanesDone()
 		swapped = true;
 

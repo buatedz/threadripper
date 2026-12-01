@@ -2682,6 +2682,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var p:NotePack = new NotePack(GRID_COLUMNS_PER_PLAYER);
 		var prog:Float = 0;
 		runJob('Reading chart', function() {
+			parsed = PackCache.load(path, p, v -> prog = v);
+			if(parsed != null) return;
+			p = new NotePack(GRID_COLUMNS_PER_PLAYER);
+			prog = 0;
+
 			var root:Dynamic = notefield.chart.ThrChart.isThr(path)
 				? notefield.chart.ThrChart.editorPack(path, p, v -> prog = v)
 				: notefield.chart.JsonChart.editorLoad(path, p, v -> prog = v);
@@ -2694,7 +2699,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				parsed = Song.parseJSON(File.getContent(path), path);
 				p.absorb(parsed);
 			}
-			else parsed = p.adopt(root, path);
+			else
+			{
+				parsed = p.adopt(root, path);
+				if(p.count >= PackCache.MIN_NOTES)
+				{
+					jobLabel = 'Caching chart';
+					prog = 0;
+					PackCache.save(path, p, parsed, v -> prog = v);
+				}
+			}
 		}, function() {
 			readPack = parsed != null ? p : null;
 			done(parsed);
