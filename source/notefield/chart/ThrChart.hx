@@ -221,7 +221,7 @@ class ThrChart
 				if(n > 0) sink.reserve(k, Std.int(Math.min(n, 0x7FFFFFFF)));
 			}
 
-			var plain:Array<Bool> = [for (x in types) x == null || Std.isOfType(x, String)];
+			var plain:Array<Bool> = [for (x in types) x == null || Std.isOfType(x, String) || Std.isOfType(x, Int)];
 
 			// unzipping was half the load, so a few threads unzip the next files while we pack this one
 			var files:Int = part.noteFiles != null ? Std.int(part.noteFiles) : 0;

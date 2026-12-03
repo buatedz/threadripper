@@ -110,11 +110,7 @@ class EditorNoteDraw extends FlxBasic
 			{
 				var txt:FlxText = n.typeText;
 				if(txt == null || n.loaded || !txt.exists || !txt.visible) continue;
-				txt.x = n.x + grid/2 - txt.width/2;
-				txt.y = n.y + grid/2 - txt.height/2;
-				txt.alpha = n.alpha;
-				txt.cameras = cameras;
-				txt.draw();
+				quadText(txt, n.x + grid/2 - txt.width/2, n.y + grid/2 - txt.height/2, n.alpha);
 			}
 		}
 
@@ -352,12 +348,7 @@ class EditorNoteDraw extends FlxBasic
 		// labels last so the heads still batch
 		for (j in 0...labels.length)
 		{
-			var txt:FlxText = labels[j];
-			txt.x = labelX[j];
-			txt.y = labelY[j];
-			txt.alpha = labelA[j];
-			txt.cameras = cameras;
-			txt.draw();
+			quadText(labels[j], labelX[j], labelY[j], labelA[j]);
 		}
 		return count;
 	}
@@ -419,13 +410,32 @@ class EditorNoteDraw extends FlxBasic
 			sus.active = false;
 		}
 		var grid:Float = ChartingState.GRID_SIZE;
-		sus.setGraphicSize(8, h);
-		sus.updateHitbox();
-		sus.x = x + grid/2 - sus.width/2;
-		sus.y = y + grid/2;
-		sus.alpha = a;
-		sus.cameras = cameras;
-		sus.draw();
+		var cam:FlxCamera = cameras[0];
+		if(cam == null || sus.frame == null) return;
+		// 1x1 white pixel stretched, no need to resize a sprite for every single tail
+		sus.frame.prepareMatrix(mtx);
+		mtx.scale(8, h);
+		mtx.translate(x + grid/2 - 4, y + grid/2 - cam.scroll.y);
+		ct.redMultiplier = ct.greenMultiplier = ct.blueMultiplier = 1;
+		ct.alphaMultiplier = a;
+		cam.drawPixels(sus.frame, null, mtx, ct, null, sus.antialiasing, null);
+	}
+
+	@:privateAccess
+	function quadText(txt:FlxText, x:Float, y:Float, a:Float)
+	{
+		var cam:FlxCamera = cameras[0];
+		if(cam == null) return;
+		txt.regenGraphic(); // does nothing unless the text changed
+		var f:FlxFrame = txt.frame;
+		if(f == null) return;
+		f.prepareMatrix(mtx);
+		mtx.translate(-txt.origin.x, -txt.origin.y);
+		mtx.scale(txt.scale.x, txt.scale.y);
+		mtx.translate(x - txt.offset.x + txt.origin.x, y - txt.offset.y + txt.origin.y - cam.scroll.y);
+		ct.redMultiplier = ct.greenMultiplier = ct.blueMultiplier = 1;
+		ct.alphaMultiplier = a;
+		cam.drawPixels(f, null, mtx, ct, txt.blend, txt.antialiasing, txt.shader);
 	}
 
 	public function clearHeads()

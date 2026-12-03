@@ -118,6 +118,7 @@ class NotePack implements NoteSink
 		secs = list;
 		types = typeList;
 		typeIds = new Map();
+		lastType = null;
 		for (i in 1...types.length) if(types[i] != null) typeIds.set(types[i], i);
 		lanes = laneCounts;
 		slotP = p;
@@ -179,11 +180,22 @@ class NotePack implements NoteSink
 		for (ps in secs) if(ps != null) ps.shared = false;
 	}
 
+	var lastType:String = null;
+	var lastId:Int = 0;
 	function typeId(t:Dynamic):Int
 	{
 		if(t == null) return 0;
+		if(Std.isOfType(t, Int))
+		{
+			// week 7 / psych 0.1-0.3 number types, same thing Song.convert does to them
+			var n:Int = t;
+			t = n >= 0 && n < objects.Note.defaultNoteTypes.length ? objects.Note.defaultNoteTypes[n] : null;
+			if(t == null) return 0;
+		}
 		if(!Std.isOfType(t, String)) return -1;
 		var s:String = t;
+		// its the same type 99% of the time, skip the map
+		if(s == lastType) return lastId;
 		var id:Null<Int> = typeIds.get(s);
 		if(id == null)
 		{
@@ -192,6 +204,8 @@ class NotePack implements NoteSink
 			types.push(s);
 			typeIds.set(s, id);
 		}
+		lastType = s;
+		lastId = id;
 		return id;
 	}
 

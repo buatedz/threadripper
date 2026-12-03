@@ -49,6 +49,12 @@ class ChartSaver
 					case 'Compressed JSON': if(pack != null) writeStream(false) else writeText(haxe.Json.stringify(song));
 					default: if(pack != null) writeStream(true) else writeText(PsychJsonPrinter.print(song, ['sectionNotes', 'events']));
 				}
+				// saving changes the file so the old editor cache is dead, just write a new one, we have the notes right here
+				if(format != '.thr' && pack != null && pack.count >= PackCache.MIN_NOTES)
+				{
+					status = 'Caching chart...';
+					try PackCache.save(path, pack, song) catch(e:Dynamic) trace('saved fine, editor cache didnt: $e');
+				}
 			} catch(e:Dynamic) {
 				error = Std.string(e);
 				try FileSystem.deleteFile(path + '.saving') catch(_:Dynamic) {}

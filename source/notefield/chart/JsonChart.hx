@@ -42,6 +42,9 @@ class JsonChart
 	var secIdx:Int = 0;
 	var strAt:Int = 0;
 	var lastType:String = null;
+	// editor only, main thread just finds the sectionNotes and these guys read them
+	var pool:SlicePool = null;
+	var threads:Int = 0;
 
 	public function new(direct:Bool = true)
 	{
@@ -62,6 +65,7 @@ class JsonChart
 	{
 		var j:JsonChart = new JsonChart(false);
 		j.sink = sink;
+		j.threads = notefield.Playfield.threads() - 1;
 		return j.readRoot(path, onProgress);
 	}
 
@@ -76,6 +80,8 @@ class JsonChart
 		Native.seek(file, 0);
 		buf = Bytes.alloc(CHUNK);
 		data = buf.getData();
+		// small charts read fast enough already, threads would just get in the way
+		if(sink != null && threads > 0 && fileSize > SlicePool.MIN_FILE) pool = new SlicePool(sink, threads > 15 ? 15 : threads);
 		var root:Dynamic = null;
 		var reporter:Float->Void = onProgress;
 		try {
@@ -84,10 +90,14 @@ class JsonChart
 			if(pos + 2 < end && buf.get(pos) == 0xEF && buf.get(pos + 1) == 0xBB && buf.get(pos + 2) == 0xBF) pos += 3;
 			lastReport = reporter;
 			root = parseValue(null);
+			if(pool != null) pool.finish();
 		} catch(e:Dynamic) {
 			Native.close(file);
+			if(pool != null) pool.stop();
+			pool = null;
 			throw e;
 		}
+		pool = null;
 		Native.close(file);
 		buf = null;
 		data = null;
@@ -292,8 +302,9 @@ class JsonChart
 			if(k == 'sectionNotes' && sink != null) {
 				hadNotes = true;
 				skipWs();
-				if(peek() == '['.code) streamSectionNotes(0);
-				else parseValue(k);
+				if(peek() != '['.code) parseValue(k);
+				else if(pool != null) grabNotes();
+				else streamSectionNotes(0);
 				Reflect.setField(o, k, []);
 			} else if (k == 'sectionNotes') {
 				hadNotes = true;
@@ -477,6 +488,12 @@ class JsonChart
 	function streamSectionNotes(bit:Int):Void
 	{
 		expect('['.code);
+		noteList(bit);
+	}
+
+	// everything after the [ of a sectionNotes
+	function noteList(bit:Int):Void
+	{
 		skipWs();
 		if(peek() == ']'.code) {
 			pos++;
@@ -498,6 +515,64 @@ class JsonChart
 		}
 	}
 
+	// just find where this sectionNotes ends and hand the bytes to the pool, no number reading here
+	// this loop is the whole main thread now so keep it dumb
+	function grabNotes():Void
+	{
+		expect('['.code);
+		pool.open(secIdx);
+		var depth:Int = 0;
+		var inStr:Bool = false;
+		var esc:Bool = false;
+		var from:Int = pos;
+		while (true) {
+			if(pos >= end) {
+				pool.add(buf, from, pos - from);
+				if(!fill()) throw 'bad json: sectionNotes never ends';
+				from = pos;
+			}
+			var c:Int = NativeArray.unsafeGet(data, pos++);
+			if(inStr) {
+				if(esc) esc = false;
+				else if(c == '\\'.code) esc = true;
+				else if(c == '"'.code) inStr = false;
+			}
+			else if(c == '"'.code) inStr = true;
+			else if (c == '['.code || c == '{'.code) depth++;
+			else if(c == ']'.code || c == '}'.code) {
+				if(depth == 0) break;
+				depth--;
+			}
+			else if(c == ','.code && depth == 0 && pool.used() + pos - from >= SlicePool.SLICE) {
+				// one giant section, chop it between notes so every thread gets some
+				pool.add(buf, from, pos - 1 - from);
+				pool.cut(secIdx);
+				from = pos;
+			}
+		}
+		pool.add(buf, from, pos - from);
+		pool.close();
+	}
+
+	// worker side, the job bytes become our buffer and each slice reads like a normal sectionNotes
+	function readSlices(job:SliceJob):Void
+	{
+		sink = job;
+		buf = job.bytes;
+		data = buf.getData();
+		eof = true;
+		var k:Int = 0;
+		while(k < job.slices * 3) {
+			secIdx = job.slice[k];
+			pos = job.slice[k + 1];
+			end = pos + job.slice[k + 2];
+			noteList(0);
+			k += 3;
+		}
+		buf = null;
+		data = null;
+	}
+
 	function fastNote(bit:Int):Int
 	{
 		var d:BytesData = data;
@@ -515,7 +590,7 @@ class JsonChart
 		if(sink != null && (lane < 0 || lane >= 256 || lane != Math.ffloor(lane))) return 0;
 		var len:Float = 0;
 		var isHurt:Bool = false;
-		var type:String = null;
+		var type:Dynamic = null;
 		var k:Int = 2;
 		while (true) {
 			i = skipWsAt(d, i, lim);
@@ -538,8 +613,13 @@ class JsonChart
 					if(k != 3) return 0;
 					type = typeAt(strAt, i - 1 - strAt);
 				}
+			} else if (sink != null && k == 3 && (c == '-'.code || (c >= 48 && c <= 57))) {
+				// number note type, NotePack turns it into the real name
+				i = scanNum(d, i, lim);
+				if(i < 0 || val != Math.ffloor(val) || Math.abs(val) > 0xFFFF) return 0;
+				type = Std.int(val);
 			} else if (sink != null && (k > 3 || c != 'n'.code)) {
-				// number types, bools, extra stuff, let the slow path deal with it
+				// bools, extra stuff, let the slow path deal with it
 				return 0;
 			} else if (c == 't'.code) {
 				if(!lit(d, i, lim, 't'.code, 'r'.code, 'u'.code, 'e'.code)) return 0;
@@ -776,4 +856,244 @@ typedef ChartResult = {meta:ChartMeta, builder:NoteBuilder};
 class LateMustHit
 {
 	public function new() {}
+}
+
+// a few sections of raw json, plus whatever notes came out of it in file order
+class SliceJob implements NoteSink
+{
+	public var bytes:Bytes = null;
+	public var size:Int = 0;
+	// sec, start, length per slice
+	public var slice:Array<Int> = [];
+	public var slices:Int = 0;
+
+	// lane -1 = odd note, its array sits in type
+	var sec:Array<Int> = [];
+	var t:Array<Float> = [];
+	var lane:Array<Int> = [];
+	var len:Array<Float> = [];
+	var type:Array<Dynamic> = [];
+	var n:Int = 0;
+
+	public var ready:Bool = false;
+	public var err:Dynamic = null;
+
+	public function new() {}
+
+	public function reset()
+	{
+		size = slices = n = 0;
+		ready = false;
+		err = null;
+	}
+
+	public function add(from:Bytes, at:Int, count:Int)
+	{
+		if(count <= 0) return;
+		room(count);
+		bytes.blit(size, from, at, count);
+		size += count;
+	}
+
+	public function addByte(c:Int)
+	{
+		room(1);
+		bytes.set(size++, c);
+	}
+
+	function room(more:Int)
+	{
+		if(bytes != null && size + more <= bytes.length) return;
+		var cap:Int = SlicePool.SLICE + (1 << 20);
+		while(cap < size + more) cap *= 2;
+		var b:Bytes = Bytes.alloc(cap);
+		if(bytes != null) b.blit(0, bytes, 0, size);
+		bytes = b;
+	}
+
+	public function note(s:Int, time:Float, l:Int, length:Float, ty:Dynamic):Void
+	{
+		sec[n] = s;
+		t[n] = time;
+		lane[n] = l;
+		len[n] = length;
+		type[n] = ty;
+		n++;
+	}
+
+	public function odd(s:Int, data:Array<Dynamic>):Void
+	{
+		sec[n] = s;
+		t[n] = 0;
+		lane[n] = -1;
+		len[n] = 0;
+		type[n] = data;
+		n++;
+	}
+
+	public function lanesDone():Void {}
+	public function reserve(s:Int, count:Int):Void {}
+
+	// same calls in the same order as if one thread read it
+	public function replay(to:NoteSink)
+	{
+		for (i in 0...n) {
+			if(lane[i] < 0) to.odd(sec[i], type[i]);
+			else to.note(sec[i], t[i], lane[i], len[i], type[i]);
+		}
+	}
+}
+
+// old pre-reset trick, main thread splits the json up and the rest of the cpu reads it
+// jobs go into the sink strictly in file order so the result is the same as reading it on one thread
+class SlicePool
+{
+	inline public static var SLICE:Int = 2 << 20;
+	inline public static var MIN_FILE:Float = 16 << 20;
+
+	var sink:NoteSink;
+	var workers:Int;
+	var queue:sys.thread.Deque<SliceJob> = new sys.thread.Deque();
+	var lock:sys.thread.Mutex = new sys.thread.Mutex();
+	var exits:sys.thread.Lock = new sys.thread.Lock();
+	var spare:Array<SliceJob> = [];
+	var line:Array<SliceJob> = [];
+	var front:Int = 0;
+	var busy:Bool = false;
+	var err:Dynamic = null;
+	var job:SliceJob;
+	var bye:SliceJob = new SliceJob();
+	var stopped:Bool = false;
+
+	public function new(sink:NoteSink, workers:Int)
+	{
+		this.sink = sink;
+		this.workers = workers;
+		job = take();
+		for (_ in 0...workers) sys.thread.Thread.create(work);
+	}
+
+	public inline function used():Int
+		return job.size;
+
+	public function open(sec:Int)
+	{
+		var k:Int = job.slices * 3;
+		job.slice[k] = sec;
+		job.slice[k + 1] = job.size;
+		job.slice[k + 2] = 0;
+	}
+
+	public inline function add(b:Bytes, at:Int, count:Int)
+		job.add(b, at, count);
+
+	function endSlice()
+	{
+		var k:Int = job.slices * 3;
+		job.slice[k + 2] = job.size - job.slice[k + 1];
+		job.slices++;
+	}
+
+	public function close()
+	{
+		endSlice();
+		if(job.size >= SLICE) submit();
+	}
+
+	public function cut(sec:Int)
+	{
+		job.addByte(']'.code);
+		endSlice();
+		submit();
+		open(sec);
+	}
+
+	function submit()
+	{
+		lock.acquire();
+		line.push(job);
+		lock.release();
+		queue.add(job);
+		// dont read miles ahead of the workers, everything waiting is ram
+		while(true) {
+			lock.acquire();
+			var behind:Int = line.length - front;
+			lock.release();
+			if(behind < workers * 3) break;
+			Sys.sleep(0.001);
+		}
+		job = take();
+	}
+
+	function take():SliceJob
+	{
+		lock.acquire();
+		var j:SliceJob = spare.pop();
+		lock.release();
+		if(j == null) j = new SliceJob();
+		j.reset();
+		return j;
+	}
+
+	function work()
+	{
+		var reader:JsonChart = new JsonChart(false);
+		while(true) {
+			var j:SliceJob = queue.pop(true);
+			if(j == bye) break;
+			if(err == null) {
+				try @:privateAccess reader.readSlices(j) catch(e:Dynamic) j.err = e;
+			}
+			done(j);
+		}
+		exits.release();
+	}
+
+	// whoever finishes the front job pushes everything thats ready into the sink, one at a time
+	function done(j:SliceJob)
+	{
+		lock.acquire();
+		j.ready = true;
+		if(busy) {
+			lock.release();
+			return;
+		}
+		busy = true;
+		while(front < line.length && line[front].ready) {
+			var x:SliceJob = line[front];
+			line[front] = null;
+			front++;
+			lock.release();
+			if(x.err != null) {
+				if(err == null) err = x.err;
+			} else if(err == null) {
+				try x.replay(sink) catch(e:Dynamic) err = e;
+			}
+			lock.acquire();
+			spare.push(x);
+		}
+		busy = false;
+		lock.release();
+	}
+
+	public function finish()
+	{
+		if(job.slices > 0) {
+			lock.acquire();
+			line.push(job);
+			lock.release();
+			queue.add(job);
+		}
+		stop();
+		if(err != null) throw err;
+		if(front < line.length) throw 'chart reading threads lost some notes somehow';
+	}
+
+	public function stop()
+	{
+		if(stopped) return;
+		stopped = true;
+		for (_ in 0...workers) queue.add(bye);
+		for (_ in 0...workers) exits.wait();
+	}
 }
