@@ -3,6 +3,7 @@
 APIStuff.hx
 # kai cenat with da bros
 setup-libraries.bat
+versionBump.bat
 ### VS Code
 export/*
 .vscode/*
