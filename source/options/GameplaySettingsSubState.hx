@@ -116,6 +116,24 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 		option.changeValue = 0.1;
 		addOption(option);
 
+		var option:Option = new Option('Show Note Count',
+			'If checked, shows how many notes passed out of the total.',
+			'showNoteCount',
+			BOOL);
+		addOption(option);
+
+		var option:Option = new Option('Show NPS',
+			'If checked, shows notes per second and the max it hit.',
+			'showNPS',
+			BOOL);
+		addOption(option);
+
+		var option:Option = new Option('Show Opponent Stats',
+			"If checked, also shows the opponent's notes and NPS,\nplus both sides added together.\nFollows Show Note Count and Show NPS.",
+			'showOppStats',
+			BOOL);
+		addOption(option);
+
 		var option:Option = new Option('Show All Songs',
 			"If checked, Freeplay also lists every song folder that has a chart,\neven if no week adds it.",
 			'showAllSongs',

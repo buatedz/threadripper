@@ -39,6 +39,8 @@ class Playfield
 	var game:PlayState;
 	var seen:Array<Float> = [];
 	var statsTxt:FlxText;
+	var oppTxt:FlxText;
+	var playerTxt:FlxText;
 
 	// first note nobody judged yet per lane (block, index)
 	var curB:Array<Int> = [];
@@ -175,6 +177,12 @@ class Playfield
 			statsTxt.borderSize = 1.25;
 			statsTxt.cameras = [game.camHUD];
 			game.add(statsTxt);
+		}
+
+		var prefs = ClientPrefs.data;
+		if (prefs.showOppStats && !prefs.hideHud && (prefs.showNoteCount || prefs.showNPS)) {
+			oppTxt = sideTxt(10, LEFT);
+			playerTxt = sideTxt(FlxG.width - 610, RIGHT);
 		}
 	}
 
@@ -370,9 +378,17 @@ class Playfield
 		game.setOnScripts('chartNotesLoaded', store.chartNotesLoaded);
 		luaVars();
 
-		if(bot && game.scoreTxt != null) {
-			var line:String = 'Notes: ' + num(chartNotesPassed) + ' / ' + num(store.totals[NoteStore.PLAYER])
-				+ ' | NPS: ' + num(chartNPS) + ' (Max ' + num(chartMaxNPS) + ')';
+		if(oppTxt != null) {
+			if(game.scoreTxt != null && game.scoreTxt.visible) game.scoreTxt.visible = false;
+			var o:String = statLine('Opp ', oppChartNotesPassed, store.totals[NoteStore.OPP], oppChartNPS, oppChartMaxNPS, '\n');
+			var p:String = statLine('Player ', chartNotesPassed, store.totals[NoteStore.PLAYER], chartNPS, chartMaxNPS, '\n');
+			if(oppTxt.text != o) oppTxt.text = o;
+			if(playerTxt.text != p) playerTxt.text = p;
+			// under the strums, or above them on downscroll
+			var y:Float = ClientPrefs.data.downScroll ? layer.strumY - oppTxt.height - 10 : layer.strumY + 135;
+			oppTxt.y = playerTxt.y = y;
+		} else if(bot && game.scoreTxt != null && (ClientPrefs.data.showNoteCount || ClientPrefs.data.showNPS)) {
+			var line:String = statLine('', chartNotesPassed, store.totals[NoteStore.PLAYER], chartNPS, chartMaxNPS, ' | ');
 			if(game.scoreTxt.text != line) game.scoreTxt.text = line;
 		}
 
@@ -421,6 +437,23 @@ class Playfield
 		game.setOnScripts('chartNoteCount', store.chartNoteCount);
 		game.setOnScripts('chartStreaming', store.streaming);
 		game.setOnScripts('keyCount', store.keys);
+	}
+
+	static function statLine(who:String, passed:Float, total:Float, nps:Float, max:Float, sep:String):String
+	{
+		var s:String = ClientPrefs.data.showNoteCount ? who + 'Notes: ' + num(passed) + ' / ' + num(total) : '';
+		if(ClientPrefs.data.showNPS) s += (s != '' ? sep : '') + who + 'NPS: ' + num(nps) + ' (Max ' + num(max) + ')';
+		return s;
+	}
+
+	function sideTxt(x:Float, align:FlxTextAlign):FlxText
+	{
+		var t:FlxText = new FlxText(x, 0, 600, '', 20);
+		t.setFormat(Paths.font('jetbrains.ttf'), 20, FlxColor.WHITE, align, OUTLINE, FlxColor.BLACK);
+		t.borderSize = 1.25;
+		t.cameras = [game.camHUD];
+		game.add(t);
+		return t;
 	}
 
 	static function num(v:Float):String

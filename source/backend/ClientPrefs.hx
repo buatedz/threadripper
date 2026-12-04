@@ -87,6 +87,9 @@ import states.TitleState;
 	public var songGcLimitMB:Int = 4096;
 
 	public var showNoteStats:Bool = false;
+	public var showNoteCount:Bool = true;
+	public var showNPS:Bool = true;
+	public var showOppStats:Bool = false;
 	public var showAllSongs:Bool = false;
 	public var showAllSongsFromMod:Bool = false;
 	public var noteStackMerge:Float = 1;

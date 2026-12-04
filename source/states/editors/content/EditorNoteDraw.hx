@@ -421,12 +421,11 @@ class EditorNoteDraw extends FlxBasic
 		cam.drawPixels(sus.frame, null, mtx, ct, null, sus.antialiasing, null);
 	}
 
-	@:privateAccess
 	function quadText(txt:FlxText, x:Float, y:Float, a:Float)
 	{
 		var cam:FlxCamera = cameras[0];
 		if(cam == null) return;
-		txt.regenGraphic(); // does nothing unless the text changed
+		@:privateAccess txt.regenGraphic(); // does nothing unless the text changed
 		var f:FlxFrame = txt.frame;
 		if(f == null) return;
 		f.prepareMatrix(mtx);
