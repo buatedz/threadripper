@@ -1,6 +1,6 @@
 # Threadripper Engine (post-reset)
 
-![version](https://img.shields.io/badge/version-0.5.1-red)
+![version](https://img.shields.io/badge/version-0.5.2-red)
 ![psych](https://img.shields.io/badge/based%20on-psych%20engine%201.0.4-blueviolet)
 ![haxe](https://img.shields.io/badge/haxe-4.3.4%2B-orange?logo=haxe&logoColor=white)
 ![lime](https://img.shields.io/badge/lime-funkin%20fork-green)
