@@ -141,6 +141,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var infoBoxPosition:FlxPoint = FlxPoint.get(990, 25);
 	var npsBox:PsychUIBox;
 	var npsBoxPosition:FlxPoint = FlxPoint.get(964, 480);
+	var lilBox:PsychUIBox;
+	var lilBoxPosition:FlxPoint = FlxPoint.get(20, 470);
 	var upperBox:PsychUIBox;
 	
 	var camUI:FlxCamera;
@@ -433,6 +435,21 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		npsGraph.getLength = () -> FlxG.sound.music != null ? FlxG.sound.music.length : 0;
 		npsGraph.onSeek = seekTo;
 		add(npsGraph);
+
+		lilBox = new PsychUIBox(lilBoxPosition.x, lilBoxPosition.y, 300, 190, ['Lil Chars']);
+		lilBox.scrollFactor.set();
+		lilBox.cameras = [camUI];
+		lilBox.visible = chartEditorSave.data.lilChars != false;
+		add(lilBox);
+		if(chartEditorSave.data.lilBoxPos != null && chartEditorSave.data.lilBoxPos.length > 1)
+			lilBox.setPosition(chartEditorSave.data.lilBoxPos[0], chartEditorSave.data.lilBoxPos[1]);
+		if(chartEditorSave.data.lilBoxMin == true) lilBox.isMinimized = true;
+
+		lilChars = new ChartLilChars(lilBox.x, lilBox.y + lilBox.tabHeight, 300, 170);
+		lilChars.cameras = [camUI];
+		lilChars.box = lilBox;
+		lilChars.getEvents = () -> events;
+		add(lilChars);
 
 		mainBox = new PsychUIBox(mainBoxPosition.x, mainBoxPosition.y, 300, 470, ['Song', 'Data', 'Section', 'Note', 'Events', 'Spam', 'Charting']);
 		mainBox.selectedName = 'Song';
@@ -1192,7 +1209,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			updateSelectionBox();
 		}
 		
-		if(FlxG.mouse.justPressed && (FlxG.mouse.overlaps(mainBox.bg) || FlxG.mouse.overlaps(infoBox.bg) || (npsBox.visible && FlxG.mouse.overlaps(npsBox.bg))
+		if(FlxG.mouse.justPressed && (FlxG.mouse.overlaps(mainBox.bg) || FlxG.mouse.overlaps(infoBox.bg) || (npsBox.visible && FlxG.mouse.overlaps(npsBox.bg)) || (lilBox.visible && FlxG.mouse.overlaps(lilBox.bg))
 			|| (splitDropDown != null && (PsychUIInputText.focusOn == splitDropDown || FlxG.mouse.overlaps(splitDropDown, camUI)))))
 			ignoreClickForThisFrame = true;
 
@@ -1452,6 +1469,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			var canPlayHitSound:Bool = (FlxG.sound.music != null && FlxG.sound.music.playing && lastTime < Conductor.songPosition);
 			var hitSoundPlayer:Bool = (hitsoundPlayerStepper.value > 0);
 			var hitSoundOpp:Bool = (hitsoundOpponentStepper.value > 0);
+			var lilSing:Bool = lilChars.visible && FlxG.sound.music != null && FlxG.sound.music.playing && lastTime < Conductor.songPosition;
 			// only notes we just scrolled past, walking the whole section dies on spam
 			var tFrom:Float = Math.max(Math.min(lastTime, Conductor.songPosition), getMinNoteTime(curSec));
 			var tTo:Float = Math.max(lastTime, Conductor.songPosition);
@@ -1467,6 +1485,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
 				if(Conductor.songPosition > note.strumTime && lastTime <= note.strumTime)
 				{
+					if(lilSing) lilChars.sing(note.mustPress, note.songData[1]);
 					if(canPlayHitSound)
 					{
 						if(hitSoundPlayer && note.mustPress)
@@ -1494,7 +1513,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 
 			// fat sections have no MetaNotes, hit them straight off the pack
-			if(pack != null && (canPlayHitSound || vortexPlaying))
+			if(pack != null && (canPlayHitSound || vortexPlaying || lilSing))
 			{
 				var ps:NotePack.PackSec = pack.sorted(curSec);
 				var pi:Int = ps != null ? ps.lower(tFrom) : 0;
@@ -1508,6 +1527,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					if(Conductor.songPosition <= t || lastTime > t) continue;
 
 					var must:Bool = lane < GRID_COLUMNS_PER_PLAYER;
+					if(lilSing) lilChars.sing(must, lane);
 					if(canPlayHitSound)
 					{
 						if(hitSoundPlayer && must)
@@ -3247,6 +3267,14 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		graphCheck.checked = chartEditorSave.data.npsGraph != false;
 		tab_group.add(graphCheck);
 
+		var lilCheck:PsychUICheckBox = null;
+		lilCheck = new PsychUICheckBox(objX + 150, objY, 'Lil Chars', 100, function() {
+			lilBox.visible = lilCheck.checked;
+			chartEditorSave.data.lilChars = lilCheck.checked;
+		});
+		lilCheck.checked = chartEditorSave.data.lilChars != false;
+		tab_group.add(lilCheck);
+
 		tab_group.add(playbackSlider);
 		tab_group.add(mouseSnapCheckBox);
 		tab_group.add(ignoreProgressCheckBox);
@@ -4752,6 +4780,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	}
 
 	var npsGraph:ChartNpsGraph;
+	var lilChars:ChartLilChars;
 	function seekTo(t:Float)
 	{
 		if(FlxG.sound.music == null) return;
@@ -5826,6 +5855,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			mainBox.setPosition(mainBoxPosition.x, mainBoxPosition.y);
 			infoBox.setPosition(infoBoxPosition.x, infoBoxPosition.y);
 			npsBox.setPosition(npsBoxPosition.x, npsBoxPosition.y);
+			lilBox.setPosition(lilBoxPosition.x, lilBoxPosition.y);
 			UIEvent(PsychUIBox.DROP_EVENT, btn); //to force a save
 		}, btnWid);
 		btn.text.alignment = LEFT;
@@ -6110,11 +6140,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					updateUpperBoxBg();
 				}
 				else if(sender == npsBox) chartEditorSave.data.npsBoxMin = npsBox.isMinimized;
+				else if(sender == lilBox) chartEditorSave.data.lilBoxMin = lilBox.isMinimized;
 
 			case PsychUIBox.DROP_EVENT:
 				chartEditorSave.data.mainBoxPos = [mainBox.x, mainBox.y];
 				chartEditorSave.data.infoBoxPos = [infoBox.x, infoBox.y];
 				chartEditorSave.data.npsBoxPos = [npsBox.x, npsBox.y];
+				chartEditorSave.data.lilBoxPos = [lilBox.x, lilBox.y];
 		}
 	}
 
@@ -6147,7 +6179,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 		openSubState(new EditorPlayState(all, [vocals, opponentVocals]));
 		upperBox.isMinimized = true;
-		upperBox.visible = mainBox.visible = infoBox.visible = npsBox.visible = false;
+		upperBox.visible = mainBox.visible = infoBox.visible = npsBox.visible = lilBox.visible = false;
 	}
 
 	function goToPlayState()
@@ -6187,6 +6219,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		upperBox.isMinimized = true;
 		upperBox.visible = mainBox.visible = infoBox.visible = true;
 		npsBox.visible = chartEditorSave.data.npsGraph != false;
+		lilBox.visible = chartEditorSave.data.lilChars != false;
 		upperBox.bg.visible = false;
 		updateAudioVolume();
 	}
