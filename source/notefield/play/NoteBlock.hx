@@ -23,8 +23,10 @@ class LaneData
 		return lo;
 	}
 
+	// cum is null when nothing in the lane stacked
+	// that shit sounds so funny or no reason im sorry LOL
 	public inline function notesBefore(i:Int):Float
-		return i <= 0 ? 0 : cum[i - 1];
+		return i <= 0 ? 0 : cum == null ? i : cum[i - 1];
 }
 
 class NoteBlock

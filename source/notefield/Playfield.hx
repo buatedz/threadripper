@@ -184,6 +184,7 @@ class Playfield
 	public function update(elapsed:Float, time:Float):Void
 	{
 		store.songTime = time;
+		store.frame++;
 
 		var bot:Bool = game.cpuControlled;
 		layer.manual = !bot;

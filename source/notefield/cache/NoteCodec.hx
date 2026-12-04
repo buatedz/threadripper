@@ -68,88 +68,100 @@ class NoteCodec
 		return raw;
 	}
 
-	public static function decode(raw:Bytes, baseUs:Float, mergeMs:Float, into:NoteBlock):Void
+	// spare = lane arrays from blocks the stream threw out, refill those instead of making new ones
+	public static function decode(raw:Bytes, baseUs:Float, mergeMs:Float, into:NoteBlock, ?spare:Array<Array<Float>>):Void
 	{
 		var r:VarintReader = new VarintReader(raw);
 		var flags:Int = r.byte();
 		var laneCount:Int = r.int();
 		var sizes:Array<Int> = [for (l in 0...laneCount) r.int()];
-		var timesUs:Array<Array<Float>> = [];
+		var outLanes:Array<LaneData> = [];
+		// straight to ms, no us copy first
 		for (l in 0...laneCount) {
 			var n:Int = sizes[l];
-			var t:Array<Float> = [];
-			if (n > 0) t[n - 1] = 0;
+			var t:Array<Float> = grab(spare, n);
 			var prev:Float = baseUs;
 			for(i in 0...n) {
 				prev += r.num();
-				t[i] = prev;
+				t[i] = prev / 1000;
 			}
-			timesUs.push(t);
+			var lane:LaneData = new LaneData();
+			lane.n = n;
+			lane.times = t;
+			outLanes.push(lane);
 		}
-		var counts:Array<Array<Int>> = [];
-		if (flags & HAS_COUNTS != 0) for (l in 0...laneCount) {
-			var n:Int = sizes[l];
-			var c:Array<Int> = [];
-			if(n > 0) c[n - 1] = 0;
-			for (i in 0...n) c[i] = r.int() + 1;
-			counts.push(c);
+		var counts:Array<Array<Int>> = null;
+		if (flags & HAS_COUNTS != 0) {
+			counts = [];
+			for (l in 0...laneCount) {
+				var n:Int = sizes[l];
+				var c:Array<Int> = [];
+				if(n > 0) c[n - 1] = 0;
+				for (i in 0...n) c[i] = r.int() + 1;
+				counts.push(c);
+			}
 		}
-		var lens:Array<Array<Float>> = [];
 		if(flags & HAS_LENS != 0) for(l in 0...laneCount) {
 			var n:Int = sizes[l];
-			var c:Array<Float> = [];
-			if(n > 0) c[n - 1] = 0;
-			for (i in 0...n) c[i] = r.num();
-			lens.push(c);
+			var c:Array<Float> = grab(spare, n);
+			for (i in 0...n) c[i] = r.num() / 1000;
+			outLanes[l].lens = c;
 		}
 
-		var mergeUs:Float = mergeMs > 0 ? mergeMs * 1000 : 0;
-		var outLanes:Array<LaneData> = [];
+		// merge in place, w never passes i so nothing gets stomped
 		var total:Float = 0;
 		var shown:Float = 0;
 		for (l in 0...laneCount) {
-			var src:Array<Float> = timesUs[l];
-			var cnt:Array<Int> = counts.length > 0 ? counts[l] : null;
-			var ln:Array<Float> = lens.length > 0 ? lens[l] : null;
-			var n:Int = sizes[l];
-			var lane:LaneData = new LaneData();
-			var times:Array<Float> = [];
-			var cum:Array<Float> = [];
-			var outLens:Array<Float> = ln != null ? [] : null;
+			var lane:LaneData = outLanes[l];
+			var times:Array<Float> = lane.times;
+			var cnt:Array<Int> = counts != null ? counts[l] : null;
+			var ln:Array<Float> = lane.lens;
+			var n:Int = lane.n;
+			var cum:Array<Float> = null;
 			var w:Int = 0;
 			var run:Float = 0;
 			var i:Int = 0;
 			while (i < n) {
-				var start:Float = src[i];
+				var start:Float = times[i];
 				var c:Float = cnt != null ? cnt[i] : 1;
 				var hold:Float = ln != null ? ln[i] : 0;
 				var j:Int = i + 1;
-				if(mergeUs > 0) {
-					while (j < n && src[j] - start < mergeUs) {
+				if(mergeMs > 0) {
+					while (j < n && times[j] - start < mergeMs) {
 						c += cnt != null ? cnt[j] : 1;
 						if(ln != null && ln[j] > hold) hold = ln[j];
 						j++;
 					}
 				}
+				// first stack in this lane, before that notesBefore(i) was just i
+				if(cum == null && c != 1) {
+					cum = grab(spare, n);
+					for (k in 0...w) cum[k] = k + 1;
+				}
 				run += c;
-				times[w] = start / 1000;
-				cum[w] = run;
-				if(outLens != null) outLens[w] = hold / 1000;
+				times[w] = start;
+				if(cum != null) cum[w] = run;
+				if (ln != null) ln[w] = hold;
 				w++;
 				i = j;
 			}
 			lane.n = w;
-			lane.times = times;
 			lane.cum = cum;
-			lane.lens = outLens;
 			total += run;
 			shown += w;
-			outLanes.push(lane);
 		}
 		into.notes = total;
 		into.drawn = shown;
 
 		into.lanes = outLanes;
+	}
+
+	static function grab(spare:Array<Array<Float>>, n:Int):Array<Float>
+	{
+		if(n == 0) return [];
+		var a:Array<Float> = spare != null && spare.length > 0 ? spare.pop() : [];
+		if (a.length < n) a[n - 1] = 0;
+		return a;
 	}
 }
 

@@ -13,6 +13,7 @@ class NoteStore
 	inline public static var PLAYER:Int = 1;
 
 	static inline var KEEP_BEHIND_MS:Float = 3000;
+	inline static var SPARE_MAX = 64;
 
 	public var entry(default, null):CacheEntry;
 	public var blocks(default, null):Array<NoteBlock> = [];
@@ -26,6 +27,8 @@ class NoteStore
 	public var aheadMs:Float = 8000;
 
 	public var songTime:Float = 0;
+	// playfield bumps this every frame, recycling waits on it
+	public var frame:Int = 0;
 
 	public var chartNoteCount(default, null):Float = 0;
 	public var chartNotesLoaded(default, null):Float = 0;
@@ -40,6 +43,11 @@ class NoteStore
 	var stop:Bool = false;
 	var threadDone:sys.thread.Lock = null;
 	var wake:sys.thread.Lock = new sys.thread.Lock();
+
+	// old lane arrays get refilled instead of feeding the gc
+	var spare:Array<Array<Float>> = [];
+	var dead:Array<Array<LaneData>> = [];
+	var deadAt:Array<Int> = [];
 
 	public function new(cache:BinCache, entry:CacheEntry, mergeMs:Float)
 	{
@@ -107,7 +115,22 @@ class NoteStore
 	function decodeInto(r:CacheReader, b:NoteBlock):Void
 	{
 		var info:BlockInfo = entry.blocks[b.index];
-		NoteCodec.decode(r.readBlock(info), info.startUs, mergeMs, b);
+		NoteCodec.decode(r.readBlock(info), info.startUs, mergeMs, b, spare);
+	}
+
+	// main thread might still be reading a lane it grabbed this frame, give it a couple frames
+	function recycle():Void
+	{
+		while (dead.length > 0 && frame - deadAt[0] > 2) {
+			var ls:Array<LaneData> = dead.shift();
+			deadAt.shift();
+			if(spare.length >= SPARE_MAX) continue;
+			for (lane in ls) {
+				if(lane.times != null && lane.times.length > 0) spare.push(lane.times);
+				if (lane.cum != null) spare.push(lane.cum);
+				if(lane.lens != null && lane.lens.length > 0) spare.push(lane.lens);
+			}
+		}
 	}
 
 	function streamLoop():Void
@@ -119,7 +142,12 @@ class NoteStore
 				var now:Float = songTime;
 				var did:Bool = false;
 
-				for (b in blocks) if(b.lanes != null && b.endMs < now - KEEP_BEHIND_MS) b.lanes = null;
+				for (b in blocks) if(b.lanes != null && b.endMs < now - KEEP_BEHIND_MS) {
+					dead.push(b.lanes);
+					deadAt.push(frame);
+					b.lanes = null;
+				}
+				recycle();
 
 				for (b in blocks) {
 					if (b.startMs > now + aheadMs) break;
@@ -226,5 +254,8 @@ class NoteStore
 			streaming = false;
 		}
 		for (b in blocks) b.lanes = null;
+		spare = [];
+		dead = [];
+		deadAt = [];
 	}
 }
