@@ -4255,10 +4255,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		put(check);
 
 		label(10, top + 40, 'Count');
-		spamCountStepper = stepper(75, top + 38, 1, 1, 1, 999999, 0, 70);
+		spamCountStepper = stepper(75, top + 38, 1, 1, 1, 999999, 4, 70);
 		double(spamCountStepper, 160, top + 37);
 		label(10, top + 64, 'Multiplier');
-		spamMultStepper = stepper(75, top + 62, 1, 1, 0.001, 999999, 3, 70);
+		spamMultStepper = stepper(75, top + 62, 1, 1, 0.001, 999999, 4, 70);
 		double(spamMultStepper, 160, top + 61);
 		label(10, top + 88, 'Sideways');
 		spamSideStepper = stepper(75, top + 86, 1, 0, -999, 999, 0, 50);
