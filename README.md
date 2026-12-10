@@ -17,6 +17,8 @@ exe is `ThrEngine.exe`
 
 still wip, expect stuff to break
 
+# PLEASE DO NOT MAKE MOBILE PORTS!!! WE HATE MOBILE USERS.
+
 ## whats different from psych
 
 ### the notefield
