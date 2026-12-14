@@ -83,13 +83,14 @@ full list:
 - hxvlc (lunartisticz fork), hxflac (GreenColdTea), flxanimate (Dot-Stuff), linc_luajit (superpowers04)
 
 ### lime rebuilding
-the specific fork of lime used here has specific submodules that are used for flac decoding. by default, these don't get downloaded when cloning it, so there's a few extra steps you have to follow, otherwise itll give an error when it asks to rebuild lime:
+the specific fork of lime used here has specific submodules that are used for flac decoding. by default, these don't get downloaded when cloning it, so you have to do this as well, otherwise itll give an error about not having a few files when you rebuild lime:
 ```
 cd ./haxelib/lime/git
 git submodule update --init --recursive
 ```
 (if u installed globally its `<your haxelib folder>/lime/git` instead)
 after that, cd back to the threadripper source and run `lime rebuild cpp` 
+if it still says an error about the files not being found, you messed it up. if it gives an error about another haxelib, you have to delete the .haxelib folder and redo the process from the beginning
 
 #### hxcpp from git
 since hxcpp comes from git u gotta compile its build tool once or nothing builds:
