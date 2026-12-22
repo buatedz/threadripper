@@ -4398,7 +4398,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(key == spamInfoKey) return;
 			spamInfoKey = key;
 			var click:Int = spamClickCount();
-			var dupe:Float = rangeNotes().length * dupeStepper.value;
+			var dupe:Float = countRangeNotes() * dupeStepper.value;
 			spamInfo.text = 'Next click: +${num(click)}  |  Duplicate: +${num(dupe)}\nChart: ${num(totalNotes())} notes';
 		}
 		else refreshEchoInfo();
@@ -4458,6 +4458,33 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var lo:Float = cachedSectionTimes[r[0]];
 		var hi:Float = cachedSectionTimes[r[1] + 1];
 		return [for (n in notes) if(n.strumTime >= lo && n.strumTime < hi) n];
+	}
+
+	function countRangeNotes():Int
+	{
+		var r:Array<Int> = rangeSecs();
+		var lo:Float = cachedSectionTimes[r[0]];
+		var hi:Float = cachedSectionTimes[r[1] + 1];
+
+		var count:Int = 0;
+
+		// count notes that are already unpacked
+		for(n in notes)
+			if(n.strumTime >= lo && n.strumTime < hi)
+				count++;
+
+		// count notes that are still packed
+		if(pack != null)
+		{
+			for(s in r[0]...r[1] + 1)
+			{
+				var ps:NotePack.PackSec = pack.secs[s];
+				if(ps != null)
+					count += ps.t.length;
+			}
+		}
+
+		return count;
 	}
 
 	function pushNoteData(data:Array<Dynamic>, into:Array<MetaNote>)
