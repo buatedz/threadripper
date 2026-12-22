@@ -1024,6 +1024,25 @@ class PlayState extends MusicBeatState
         }
     }
 
+    function songDialogue( ):Bool
+    {
+        var folder:String = 'data/' + Paths.formatToSongPath( Song.loadedSongName );
+        var path:String = Paths.getPath( '$folder/dialogue.json', TEXT );
+        #if TRANSLATIONS_ALLOWED
+        var lang:String = Paths.getPath( '$folder/dialogue_${ClientPrefs.data.language}.json', TEXT );
+        if( FileSystem.exists( lang ) )
+            path = lang;
+        #end
+        if( !FileSystem.exists( path ) )
+            return false;
+
+        var file:DialogueFile = DialogueBoxPsych.parseDialogue( path );
+        if( file == null || file.dialogue == null || file.dialogue.length < 1 )
+            return false;
+        startDialogue( file );
+        return true;
+    }
+
     var startTimer:FlxTimer;
     var finishTimer:FlxTimer = null;
 
@@ -1066,9 +1085,13 @@ class PlayState extends MusicBeatState
             return false;
         }
 
+        var firstTime:Bool = !seenCutscene;
         seenCutscene = true;
         inCutscene = false;
         var ret:Dynamic = callOnScripts( 'onStartCountdown', null, true );
+        // no script played the song's dialogue.json, so we do it ourselves
+        if( ret != LuaUtils.Function_Stop && firstTime && isStoryMode && psychDialogue == null && songDialogue( ) )
+            return false;
         if( ret != LuaUtils.Function_Stop && !codenameEvent( 'onStartCountdown', new CancellableEvent( ) ).cancelled )
         {
             if( skipCountdown || startOnTime > 0 )
