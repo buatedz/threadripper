@@ -9,13 +9,15 @@ import notefield.cache.BinCache.BlockInfo;
 import notefield.chart.ThrChart;
 import notefield.native.Native;
 import states.editors.content.NotePack.PackSec;
+import states.editors.content.NotePack.PackSum;
 
 class PackCache
 {
-	inline static var VERSION:Int = 1;
+	inline static var VERSION:Int = 2;
 	inline static var BLOCK:Int = 32 << 20;
 	inline static var LEVEL:Int = 1;
 	inline static var REC:Int = 20;
+	inline static var LINK:Int = 44;
 	inline public static var MIN_NOTES:Float = 500000;
 
 	static function keyOf(path:String):String
@@ -114,6 +116,7 @@ class PackCache
 			return null;
 		}
 
+		link(list, head.links);
 		var types:Array<String> = [for (t in (head.types : Array<Dynamic>)) t == null ? null : Std.string(t)];
 		var lanes:Array<Float> = [for (v in (head.lanes : Array<Dynamic>)) (v : Float)];
 		var sp:Array<Int> = [for (v in (head.slotP : Array<Dynamic>)) Std.int(v)];
@@ -133,10 +136,31 @@ class PackCache
 		var chunks:Array<Array<Int>> = [];
 		var cur:Array<Int> = [];
 		var curBytes:Float = 0;
+		
+		var homes:haxe.ds.ObjectMap<PackSum, Int> = new haxe.ds.ObjectMap();
+		var links:haxe.io.BytesBuffer = new haxe.io.BytesBuffer();
 		for (s in 0...p.secs.length)
 		{
 			var ps:PackSec = p.secs[s];
 			var n:Int = ps != null ? ps.t.length : 0;
+			var sum:PackSum = ps != null ? ps.sum : null;
+			if(n > 0 && sum != null)
+			{
+				var home:Int = s;
+				if(homes.exists(sum))
+				{
+					home = homes.get(sum);
+					n = 0;
+				}
+				else homes.set(sum, s);
+				links.addInt32(s);
+				links.addInt32(home);
+				links.addInt32(ps.swap);
+				links.addDouble(ps.from);
+				links.addDouble(ps.to);
+				links.addDouble(ps.mul);
+				links.addDouble(ps.lmul);
+			}
 			sizes.push(n);
 			var at:Int = 0;
 			while(at < n)
@@ -164,6 +188,7 @@ class PackCache
 			odds: [for (o in p.odds) ([o.sec, o.data] : Array<Dynamic>)],
 			types: p.types,
 			sizes: sizes,
+			links: haxe.crypto.Base64.encode(links.getBytes()),
 			lanes: p.lanes,
 			slotP: p.slotP,
 			slotO: p.slotO,
@@ -222,6 +247,26 @@ class PackCache
 
 		try Playfield.cacheFor(path).storeRaw(keyOf(path), stampOf(path), outs, lens, raws)
 		catch(x:Dynamic) trace('couldnt cache the chart for the editor: $x');
+	}
+
+	static function link(list:Array<PackSec>, str:String)
+	{
+		if(str == null || str.length < 1) return;
+		var b:Bytes = haxe.crypto.Base64.decode(str);
+		for (i in 0...Std.int(b.length / LINK))
+		{
+			var o:Int = i * LINK;
+			var s:Int = b.getInt32(o);
+			var home:PackSec = list[b.getInt32(o + 4)];
+			if(home.sum == null) home.sum = new PackSum();
+			var ps:PackSec = home.view();
+			ps.swap = b.getInt32(o + 8);
+			ps.from = b.getDouble(o + 12);
+			ps.to = b.getDouble(o + 20);
+			ps.mul = b.getDouble(o + 28);
+			ps.lmul = b.getDouble(o + 36);
+			list[s] = ps;
+		}
 	}
 
 	static function readBlock(f:Int, info:BlockInfo, into:Bytes):Bytes

@@ -257,7 +257,7 @@ class EditorNoteDraw extends FlxBasic
 			var inRow:Int = 0;
 			while(i < n)
 			{
-				var t:Float = ps.t[i];
+				var t:Float = ps.at(i);
 				if(t > to) break;
 				var iy:Int = Std.int(Math.max((t - st) * k + base, -150));
 				if(iy != row)
@@ -270,8 +270,8 @@ class EditorNoteDraw extends FlxBasic
 					i = nextRow(ps, i, row, st, base, k);
 					continue;
 				}
-				var l:Float = ps.l[i];
-				var lane:Int = ps.d[i] & 0xFF;
+				var l:Float = ps.lAt(i);
+				var lane:Int = ps.dAt(i) & 0xFF;
 				i++;
 				if(l <= 0) continue;
 				var v:Float = Math.round(l / (step / 2)) * (step / 2);
@@ -289,7 +289,7 @@ class EditorNoteDraw extends FlxBasic
 			inRow = 0;
 			while(i < n)
 			{
-				var t:Float = ps.t[i];
+				var t:Float = ps.at(i);
 				if(t > to) break;
 				var y:Float = Math.max((t - st) * k + base, -150);
 				var iy:Int = Std.int(y);
@@ -303,7 +303,7 @@ class EditorNoteDraw extends FlxBasic
 					i = nextRow(ps, i, row, st, base, k);
 					continue;
 				}
-				var d:Int = ps.d[i];
+				var d:Int = ps.dAt(i);
 				i++;
 				var lane:Int = d & 0xFF;
 				while(lastY.length <= lane) lastY.push(-0x7FFFFFFF);

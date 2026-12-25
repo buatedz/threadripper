@@ -100,7 +100,7 @@ class ChartSaver
 			{
 				out.writeString(re.matchedLeft());
 				var k:Int = Std.parseInt(re.matched(1));
-				var ps:NotePack.PackSec = k < pack.secs.length ? pack.secs[k] : null;
+				var ps:NotePack.PackSec = k < pack.secs.length && pack.secs[k] != null ? pack.secs[k].flat() : null;
 				var odd:Array<Dynamic> = [for (o in pack.odds) if(o.sec == k) o.data];
 				var has:Bool = (ps != null && ps.t.length > 0) || odd.length > 0;
 				var sb:StringBuf = new StringBuf();
@@ -177,7 +177,7 @@ class ChartSaver
 				if(a == null) odd.set(o.sec, a = []);
 				a.push(o.data);
 			}
-			p.raw = k -> k < pk.secs.length ? pk.secs[k] : null;
+			p.raw = k -> k < pk.secs.length && pk.secs[k] != null ? pk.secs[k].flat() : null;
 			p.rawTypes = pk.types;
 			p.notes = k -> odd.get(k);
 			p.count = pk.count + pk.odds.length;

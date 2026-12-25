@@ -25,6 +25,9 @@ class NotePack implements NoteSink
 
 	// stuff that doesnt fit (events in sectionNotes, extra fields), these become real notes
 	public var odds:Array<OddNote> = [];
+	// repeats that got pulled out as real notes, they go back to being shared if nobody touched them
+	var taken:Map<Int, PackSec> = new Map();
+	var cuts:haxe.ds.ObjectMap<PackSum, Array<PackSec>> = null;
 	var swapped:Bool = false;
 
 	public function new(cols:Int = 4)
@@ -152,7 +155,7 @@ class NotePack implements NoteSink
 	function own(i:Int):PackSec
 	{
 		var ps:PackSec = sec(i);
-		if(ps != null && ps.shared)
+		if(ps != null && (ps.shared || ps.sum != null))
 		{
 			ps = ps.copy();
 			secs[i] = ps;
@@ -171,6 +174,7 @@ class NotePack implements NoteSink
 		p.count = count;
 		p.odds = odds.copy();
 		p.secs = secs.copy();
+		p.taken = taken.copy();
 		for (ps in secs) if(ps != null) ps.shared = true;
 		return p;
 	}
@@ -278,13 +282,62 @@ class NotePack implements NoteSink
 		return n;
 	}
 
+	// meeooowww!!!! :3c
+	function accountSec(ps:PackSec, by:Int)
+	{
+		var n:Int = ps.t.length;
+		var sum:PackSum = ps.sum;
+		if(sum != null) sum.scan(ps, cols);
+		if(sum == null || (ps.swap != 0 && (ps.swap != cols || sum.lanes.length > cols * 2)))
+		{
+			for (i in 0...n) account(ps.at(i), ps.dAt(i) & 0xFF, by);
+			return;
+		}
+
+		count += n * by;
+		var flip:Bool = ps.swap != 0;
+		for (lane in 0...sum.lanes.length)
+		{
+			if(sum.lanes[lane] == 0) continue;
+			var to:Int = flip ? (lane + cols) % (cols * 2) : lane;
+			while(lanes.length <= to) lanes.push(0);
+			lanes[to] += sum.lanes[lane] * by;
+		}
+
+		var i:Int = 0;
+		while(i < n && ps.at(i) < 0) i++;
+		while(i < n)
+		{
+			var slot:Int = Std.int(ps.at(i) / SLOT_MS);
+			var j:Int = i + 1, hi:Int = n;
+			while(j < hi)
+			{
+				var m:Int = (j + hi) >> 1;
+				if(Std.int(ps.at(m) / SLOT_MS) <= slot) j = m + 1;
+				else hi = m;
+			}
+			var p:Int = sum.side[j] - sum.side[i];
+			if(flip) p = j - i - p;
+			bump(slotP, slot, p * by);
+			bump(slotO, slot, (j - i - p) * by);
+			i = j;
+		}
+	}
+
+	function bump(arr:Array<Int>, slot:Int, by:Int)
+	{
+		if(by == 0) return;
+		while(arr.length <= slot) arr.push(0);
+		arr[slot] += by;
+	}
+
 	public function recount()
 	{
 		count = 0;
 		lanes = [];
 		slotP = [];
 		slotO = [];
-		for (ps in secs) if(ps != null) for (i in 0...ps.t.length) account(ps.t[i], ps.d[i] & 0xFF, 1);
+		for (ps in secs) if(ps != null) accountSec(ps, 1);
 		stamp++;
 	}
 
@@ -297,6 +350,7 @@ class NotePack implements NoteSink
 
 	public function finish()
 	{
+		cuts = null;
 		for(k in 0...secs.length) if(secs[k] != null && secs[k].unsorted) own(k).sort();
 	}
 
@@ -325,20 +379,51 @@ class NotePack implements NoteSink
 			ps.sort();
 		}
 		secs[s] = new PackSec();
-		for (i in 0...ps.t.length) account(ps.t[i], ps.d[i] & 0xFF, -1);
-		return ps;
+		accountSec(ps, -1);
+		if(ps.sum != null) taken.set(s, ps);
+		return ps.flat();
 	}
 
-	// section src copied on top of dst, gives back what dst was so undo can put it back
+	// scrolling past a repeat shouldnt turn it into a real copy
+	public function rejoin()
+	{
+		for (s in [for (k in taken.keys()) k])
+		{
+			var was:PackSec = taken.get(s);
+			var ps:PackSec = s < secs.length ? secs[s] : null;
+			if(ps == null || ps.t.length != was.t.length) continue;
+			if(ps != was && ps.same(was)) secs[s] = was;
+			taken.remove(s);
+		}
+	}
+
+	// section src on top of dst, gives back what dst was so undo can put it back
+	// an empty dst just points at src's notes instead of copying them
 	public function repeatSec(src:Int, dst:Int, from:Float, to:Float, ratio:Float, swap:Int):PackSec
 	{
 		var old:PackSec = sec(dst);
+		var s:PackSec = sorted(src);
+		if(s != null && old.t.length == 0 && (swap == 0 || s.swap == 0 || s.swap == swap))
+		{
+			if(s.sum == null) s.sum = new PackSum();
+			var v:PackSec = s.view();
+			var raw:Bool = s.from == s.to && s.mul == 1;
+			if(raw) v.from = from;
+			v.to = raw ? to : to + (s.to - from) * ratio;
+			v.mul = s.mul * ratio;
+			v.lmul = s.lmul * ratio;
+			if(swap > 0) v.swap = s.swap == 0 ? swap : 0;
+			accountSec(v, 1);
+			secs[dst] = v;
+			return old;
+		}
+
+		if(s == null && old.sum != null) return old;
 		var ps:PackSec = old.copy();
-		var s:PackSec = src >= 0 && src < secs.length ? secs[src] : null;
 		if(s != null) for (i in 0...s.t.length)
 		{
-			var t:Float = to + (s.t[i] - from) * ratio;
-			var d:Int = s.d[i];
+			var t:Float = to + (s.at(i) - from) * ratio;
+			var d:Int = s.dAt(i);
 			var lane:Int = d & 0xFF;
 			if(swap > 0 && lane < swap * 2)
 			{
@@ -349,7 +434,7 @@ class NotePack implements NoteSink
 			if(n > 0 && ps.t[n - 1] > t) ps.unsorted = true;
 			ps.t.push(t);
 			ps.d.push(d);
-			ps.l.push(s.l[i] * ratio);
+			ps.l.push(s.lAt(i) * ratio);
 			account(t, lane, 1);
 		}
 		secs[dst] = ps;
@@ -359,22 +444,68 @@ class NotePack implements NoteSink
 	public function clearSec(k:Int, bf:Bool, opp:Bool):PackSec
 	{
 		var old:PackSec = sec(k);
+		if(!bf && !opp) return old;
+		if(old.sum != null)
+		{
+			var cut:PackSec = bf && opp ? new PackSec() : cutSide(old, bf);
+			if(cut != null)
+			{
+				accountSec(old, -1);
+				accountSec(cut, 1);
+				secs[k] = cut;
+				return old;
+			}
+		}
+
 		var ps:PackSec = new PackSec();
 		for(i in 0...old.t.length)
 		{
-			var lane:Int = old.d[i] & 0xFF;
-			if(lane < cols ? bf : opp)
+			var d:Int = old.dAt(i);
+			if((d & 0xFF) < cols ? bf : opp)
 			{
-				account(old.t[i], lane, -1);
+				account(old.at(i), d & 0xFF, -1);
 				continue;
 			}
-			ps.t.push(old.t[i]);
-			ps.d.push(old.d[i]);
-			ps.l.push(old.l[i]);
+			ps.t.push(old.at(i));
+			ps.d.push(d);
+			ps.l.push(old.lAt(i));
 		}
 		ps.unsorted = old.unsorted;
 		secs[k] = ps;
 		return old;
+	}
+
+	// one side of a repeat gone, every other repeat of the same notes gets the same leftovers
+	function cutSide(ps:PackSec, bf:Bool):PackSec
+	{
+		ps.sum.scan(ps, cols);
+		if(ps.swap != 0 && (ps.swap != cols || ps.sum.lanes.length > cols * 2)) return null;
+		if(cuts == null) cuts = new haxe.ds.ObjectMap();
+		var both:Array<PackSec> = cuts.get(ps.sum);
+		if(both == null) cuts.set(ps.sum, both = [null, null]);
+
+		var low:Bool = bf == (ps.swap == 0);
+		var c:PackSec = both[low ? 0 : 1];
+		if(c == null)
+		{
+			c = new PackSec();
+			c.sum = new PackSum();
+			for (i in 0...ps.t.length)
+			{
+				if(((ps.d[i] & 0xFF) < cols) == low) continue;
+				c.t.push(ps.t[i]);
+				c.d.push(ps.d[i]);
+				c.l.push(ps.l[i]);
+			}
+			both[low ? 0 : 1] = c;
+		}
+		var v:PackSec = c.view();
+		v.from = ps.from;
+		v.to = ps.to;
+		v.mul = ps.mul;
+		v.lmul = ps.lmul;
+		v.swap = ps.swap;
+		return v;
 	}
 
 	public function swapSec(k:Int, ps:PackSec):PackSec
@@ -442,7 +573,7 @@ class NotePack implements NoteSink
 		var out:Array<Dynamic> = [];
 		if(s >= 0 && s < secs.length && secs[s] != null)
 		{
-			var ps:PackSec = secs[s];
+			var ps:PackSec = secs[s].flat();
 			for (i in 0...ps.t.length)
 			{
 				var d:Int = ps.d[i];
@@ -463,14 +594,14 @@ class NotePack implements NoteSink
 			if(ps == null) continue;
 			for (i in 0...ps.t.length)
 			{
-				var d:Int = ps.d[i];
+				var d:Int = ps.dAt(i);
 				if(hurt[d >>> 8])
 				{
 					b.dropped++;
 					continue;
 				}
 				var lane:Int = d & 0xFF;
-				b.add(ps.t[i], b.laneOf(lane, lane % 8 < 4), ps.l[i]);
+				b.add(ps.at(i), b.laneOf(lane, lane % 8 < 4), ps.lAt(i));
 			}
 		}
 		for (o in odds)
@@ -499,20 +630,32 @@ class NotePack implements NoteSink
 		p.slotP = slotP.copy();
 		p.slotO = slotO.copy();
 		p.odds = odds.copy();
-		for(ps in secs) p.secs.push(ps != null ? ps.copy() : null);
+		for(ps in secs) p.secs.push(ps != null && ps.sum == null ? ps.copy() : ps);
 		return p;
 	}
 
 	public function adapt(oldTimes:Array<Float>, newTimes:Array<Float>)
 	{
+		taken = new Map();
 		for (k in 0...secs.length)
 		{
 			if(secs[k] == null || secs[k].t.length == 0) continue;
 			if(k + 1 >= oldTimes.length || k + 1 >= newTimes.length) continue;
-			var ps:PackSec = own(k);
 			var oa:Float = oldTimes[k], ob:Float = oldTimes[k + 1];
 			var na:Float = newTimes[k], nb:Float = newTimes[k + 1];
 			var ratio:Float = (nb - na) / (ob - oa);
+			var ps:PackSec = secs[k];
+			if(ps.sum != null && ps.at(0) >= oa && ps.at(ps.t.length - 1) < ob)
+			{
+				var v:PackSec = ps.view();
+				var raw:Bool = ps.from == ps.to && ps.mul == 1;
+				if(raw) v.from = oa;
+				v.to = raw ? na : na + (ps.to - oa) * ratio;
+				v.mul = ps.mul * ratio;
+				secs[k] = v;
+				continue;
+			}
+			ps = own(k);
 			for (i in 0...ps.t.length)
 			{
 				var t:Float = ps.t[i];
@@ -529,7 +672,9 @@ class NotePack implements NoteSink
 	public function clamp(s:Int, lo:Float, hi:Float)
 	{
 		if(s < 0 || s >= secs.length || secs[s] == null) return;
-		var ps:PackSec = own(s);
+		var ps:PackSec = secs[s];
+		if(ps.sum != null && ps.t.length > 0 && ps.at(0) >= lo && ps.at(ps.t.length - 1) < hi) return;
+		ps = own(s);
 		if(ps.unsorted) ps.sort();
 		var i:Int = 0;
 		var moved:Bool = false;
@@ -558,20 +703,102 @@ class NotePack implements NoteSink
 
 typedef OddNote = {sec:Int, data:Array<Dynamic>};
 
+// note counts for a bunch of repeats
+class PackSum
+{
+	public var lanes:Array<Int> = [];
+	// bf notes before each note
+	public var side:Array<Int> = null;
+	var cols:Int = -1;
+
+	public function new() {}
+
+	public function scan(ps:PackSec, c:Int)
+	{
+		if(cols == c) return;
+		cols = c;
+		lanes = [];
+		side = [0];
+		var n:Int = 0;
+		for (d in ps.d)
+		{
+			var lane:Int = d & 0xFF;
+			while(lanes.length <= lane) lanes.push(0);
+			lanes[lane]++;
+			if(lane < c) n++;
+			side.push(n);
+		}
+	}
+}
+
 class PackSec
 {
-	public var t:Array<Float> = [];
+	// use at/dAt/lAt to read these unless its flat(), repeats keep the source's numbers in here
+	public var t:Array<Float>;
 	// lane in the low byte, type id above it
-	public var d:Array<Int> = [];
-	public var l:Array<Float> = [];
+	public var d:Array<Int>;
+	public var l:Array<Float>;
+	// not null = other sections use these same arrays, never write to them
+	public var sum:PackSum = null;
+	public var from:Float = 0;
+	public var to:Float = 0;
+	public var mul:Float = 1;
+	public var lmul:Float = 1;
+	public var swap:Int = 0;
 	public var unsorted:Bool = false;
 	// a save is reading this one, dont touch it in place
 	public var shared:Bool = false;
 
-	public function new() {}
+	public function new(?of:PackSec)
+	{
+		t = of != null ? of.t : [];
+		d = of != null ? of.d : [];
+		l = of != null ? of.l : [];
+	}
 
 	public inline function length():Int
 		return t.length;
+
+	public inline function at(i:Int):Float
+		return to + (t[i] - from) * mul;
+
+	public inline function lAt(i:Int):Float
+		return l[i] * lmul;
+
+	public inline function dAt(i:Int):Int
+		return swap == 0 ? d[i] : swapped(d[i]);
+
+	function swapped(v:Int):Int
+	{
+		var lane:Int = v & 0xFF;
+		return lane < swap * 2 ? (v & ~0xFF) | ((lane + swap) % (swap * 2)) : v;
+	}
+
+	public inline function plain():Bool
+		return from == to && mul == 1 && lmul == 1;
+
+	public function view():PackSec
+	{
+		var v:PackSec = new PackSec(this);
+		v.sum = sum;
+		v.from = from;
+		v.to = to;
+		v.mul = mul;
+		v.lmul = lmul;
+		v.swap = swap;
+		return v;
+	}
+
+	public function flat():PackSec
+		return plain() && swap == 0 ? this : copy();
+
+	public function same(o:PackSec):Bool
+	{
+		if(t.length != o.t.length) return false;
+		for (i in 0...t.length)
+			if(dAt(i) != o.dAt(i) || Math.abs(at(i) - o.at(i)) > 0.001 || Math.abs(lAt(i) - o.lAt(i)) > 0.001) return false;
+		return true;
+	}
 
 	public function lower(v:Float):Int
 	{
@@ -579,7 +806,7 @@ class PackSec
 		while(lo < hi)
 		{
 			var m:Int = (lo + hi) >> 1;
-			if(t[m] < v) lo = m + 1;
+			if(at(m) < v) lo = m + 1;
 			else hi = m;
 		}
 		return lo;
@@ -591,7 +818,7 @@ class PackSec
 		while(lo < hi)
 		{
 			var m:Int = (lo + hi) >> 1;
-			if(t[m] <= v) lo = m + 1;
+			if(at(m) <= v) lo = m + 1;
 			else hi = m;
 		}
 		return lo;
@@ -625,9 +852,25 @@ class PackSec
 	public function copy():PackSec
 	{
 		var c:PackSec = new PackSec();
-		c.t = t.copy();
-		c.d = d.copy();
-		c.l = l.copy();
+		if(plain() && swap == 0)
+		{
+			c.t = t.copy();
+			c.d = d.copy();
+			c.l = l.copy();
+		}
+		else
+		{
+			var n:Int = t.length;
+			c.t.resize(n);
+			c.d.resize(n);
+			c.l.resize(n);
+			for (i in 0...n)
+			{
+				c.t[i] = at(i);
+				c.d[i] = dAt(i);
+				c.l[i] = lAt(i);
+			}
+		}
 		c.unsorted = unsorted;
 		return c;
 	}

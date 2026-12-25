@@ -1519,9 +1519,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				var pi:Int = ps != null ? ps.lower(tFrom) : 0;
 				while(ps != null && pi < ps.t.length)
 				{
-					var t:Float = ps.t[pi];
-					var lane:Int = ps.d[pi] & 0xFF;
-					var len:Float = ps.l[pi];
+					var t:Float = ps.at(pi);
+					var lane:Int = ps.dAt(pi) & 0xFF;
+					var len:Float = ps.lAt(pi);
 					pi++;
 					if(t > tTo || t >= secEnd) break;
 					if(Conductor.songPosition <= t || lastTime > t) continue;
@@ -2123,6 +2123,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			notes[k++] = n;
 		}
 		if(k < len) notes.resize(k);
+		pack.rejoin();
 		if(!isFlat(lo)) takeSecs(lo, hi);
 	}
 
@@ -2187,6 +2188,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			n.drop();
 		}
 		notes = [];
+		pack.rejoin();
 		pack.finish();
 	}
 
@@ -2204,9 +2206,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			else notes[k++] = n;
 		}
 		notes.resize(k);
+		pack.rejoin();
 	}
 
-	// last X sections copied forward, right into the pack so 40m note repeats dont eat the ram
+	// last X sections copied forward, empty ones just share the notes so 2b note repeats dont eat the ram
 	function repeatSections(back:Int, total:Int, swap:Bool, ?force:Array<Bool>, ?from:Int)
 	{
 		if(back < 1 || total < 1 || pack == null) return;
@@ -2270,6 +2273,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				kept.push({k: at, ps: pack.clearSec(at, bf, opp), must: sec.mustHitSection, gf: sec.gfSection, alt: sec.altAnim});
 				at++;
 			}
+			pack.finish();
 		}, function()
 		{
 			addUndoAction(DELETE_SECS, {secs: kept});
@@ -2555,6 +2559,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if(!p.put(s, n.strumTime, Std.int(n.songData[1]), n.sustainLength, n.songData.length > 3 ? n.songData[3] : null))
 				p.odds.push({sec: s, data: n.songData.copy()});
 		}
+		p.rejoin();
 		p.finish();
 		return p;
 	}
@@ -2571,6 +2576,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			{
 				var ps:NotePack.PackSec = pack.secs[s];
 				if(ps == null || s >= PlayState.SONG.notes.length) continue;
+				ps = ps.flat();
 				for (i in 0...ps.t.length)
 				{
 					var d:Int = ps.d[i];
@@ -4460,13 +4466,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		return [for (n in notes) if(n.strumTime >= lo && n.strumTime < hi) n];
 	}
 
-	function countRangeNotes():Int
+	function countRangeNotes():Float
 	{
 		var r:Array<Int> = rangeSecs();
 		var lo:Float = cachedSectionTimes[r[0]];
 		var hi:Float = cachedSectionTimes[r[1] + 1];
 
-		var count:Int = 0;
+		var count:Float = 0;
 
 		// count notes that are already unpacked
 		for(n in notes)
