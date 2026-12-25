@@ -4999,11 +4999,36 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			upperBox.isMinimized = true;
 			upperBox.bg.visible = false;
 
-			fileDialog.open(function()
+			fileDialog.open(null, null, [new openfl.net.FileFilter('Charts', '*.thr;*.json')], function()
 			{
+				var path:String = fileDialog.path;
+				if(notefield.chart.ThrChart.isThr(path))
+				{
+					var func:Void->Void = function()
+					{
+						readChartAsync(path, function(song:SwagSong)
+						{
+							if(song == null || song.notes == null)
+							{
+								showOutput('Error: "$path" doesn\'t look like a chart', true);
+								return;
+							}
+							loadChart(song);
+							Song.chartPath = path;
+							reloadNotesDropdowns();
+							prepareReload();
+							showOutput('Opened chart "$path" successfully!');
+						});
+					}
+
+					if(!ignoreProgressCheckBox.checked) openSubState(new Prompt('Warning: Any unsaved progress\nwill be lost.', func));
+					else func();
+					return;
+				}
+
 				try
 				{
-					var filePath:String = fileDialog.path.replace('\\', '/');
+					var filePath:String = path.replace('\\', '/');
 					var loadedChart:SwagSong = Song.parseJSON(fileDialog.data, filePath.substr(filePath.lastIndexOf('/')));
 					if(loadedChart == null || !Reflect.hasField(loadedChart, 'song')) //Check if chart is ACTUALLY a chart and valid
 					{

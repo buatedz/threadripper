@@ -113,7 +113,9 @@ class FileDialogHandler extends FlxBasic
     {
         @:privateAccess
         this.path = _fileRef.__path;
-        this.data = File.getContent( this.path );
+        // .thr is a zip that can be a few gb, the editor reads it itself
+        if( !this.path.toLowerCase( ).endsWith( '.thr' ) )
+            this.data = File.getContent( this.path );
         trace( 'Loaded file from: $path' );
 
         removeEvents( );
