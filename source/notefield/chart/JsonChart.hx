@@ -219,6 +219,11 @@ class JsonChart
 			progress = fileRead / fileSize;
 			if(lastReport != null && progress - reportAt >= 0.002) {
 				reportAt = progress;
+				if(sink == null) {
+					var n:Float = 0;
+					for (l in raw) if(l != null) n += l.notes;
+					ChartLoader.notesRead = n;
+				}
 				lastReport(progress);
 			}
 		}

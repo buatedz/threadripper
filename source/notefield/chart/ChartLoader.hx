@@ -9,6 +9,25 @@ class ChartLoader
 	public static var status:String = null;
 	public static var progress:Float = -1;
 
+	public static var notesRead:Float = 0;
+	public static var notesTotal:Float = 0;
+	static var layered:Bool = false;
+	static var notesBefore:Float = 0;
+
+	public static function noteCount():Float
+		return notesBefore + notesRead;
+
+	// split charts dont know their full total till the last one is read
+	public static function setTotal(n:Float)
+		if(!layered) notesTotal = n;
+
+	public static function setCount(n:Float)
+	{
+		notesBefore = 0;
+		notesTotal = 0;
+		notesRead = n;
+	}
+
 	public static function isChart(file:String):Bool
 	{
 		var lower:String = file.toLowerCase();
@@ -75,6 +94,7 @@ class ChartLoader
 		var lower:String = path.toLowerCase();
 		status = 'reading chart';
 		progress = 0;
+		notesRead = 0;
 		var report:Float->Void = p -> progress = p;
 		var r:JsonChart.ChartResult = null;
 		if(ThrChart.isThr(lower)) r = ThrChart.load(path, report);
@@ -101,6 +121,8 @@ class ChartLoader
 				trace('skipped split chart ${paths[i]}: $e');
 				continue;
 			}
+			notesBefore += r.meta.notes;
+			notesRead = 0;
 			dropped += r.builder.dropped;
 			if(r.meta.entries > 0) parts.push({speed: r.meta.speed, bpm: r.meta.bpm, startMs: r.meta.firstMs, endMs: r.meta.lastMs});
 			if(builder == null) {
@@ -153,6 +175,7 @@ class ChartLoader
 		if(more != null) more(b);
 		b.finish();
 		meta.measure(b);
+		setCount(meta.notes);
 		status = null;
 		return {meta: meta, builder: b};
 	}
@@ -164,9 +187,15 @@ class ChartLoader
 	{
 		var stamp:String = stampOfAll(paths);
 		var hit:CacheEntry = cache.find(key, stamp);
-		if (hit != null) return fourKeys(hit.keys, hit);
+		if (hit != null) {
+			setCount(hit.meta.notes);
+			return fourKeys(hit.keys, hit);
+		}
+		setCount(0);
+		layered = paths.length > 1;
 		var r = paths.length == 1 ? read(paths[0]) : readLayered(paths);
 		fourKeys(r.meta.keys, null);
+		setCount(r.meta.notes);
 		status = 'making cache';
 		var e:CacheEntry = cache.store(key, stamp, r.meta, r.builder, threads);
 		status = null;

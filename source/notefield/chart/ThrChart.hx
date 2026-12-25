@@ -305,6 +305,7 @@ class ThrChart
 		var ex:Int = 0;
 		var noteAt:Float = 0;
 
+		ChartLoader.setTotal(total);
 		var b = new NoteBuilder(keys);
 		var file = new NotesFile();
 		var section:Int = -1;
@@ -334,6 +335,7 @@ class ThrChart
 				b.add(data.getDouble(q), b.laneOf(lane, v1 ? first : first == must), len);
 			}
 			done += file.count;
+			ChartLoader.notesRead = done;
 			if(onProgress != null && total > 0) onProgress(Math.min(1, done / total));
 		}
 

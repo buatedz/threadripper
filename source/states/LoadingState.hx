@@ -22,6 +22,9 @@ import sys.thread.Mutex;
 
 import objects.Note;
 import objects.NoteSplash;
+import notefield.cache.BinCache;
+import notefield.chart.ChartLoader;
+import flixel.util.FlxStringUtil;
 
 #if HSCRIPT_ALLOWED
 import psychlua.HScript;
@@ -82,6 +85,30 @@ class LoadingState extends MusicBeatState
 	var pressedTimes:Int = 0;
 	#else
 	var funkay:FlxSprite;
+
+	static var STEPS:Array<String> = ['Reading chart', 'Making notes', 'Starting song'];
+	static inline var INFO_X:Float = 585;
+	static inline var INFO_END:Float = 1250;
+	static inline var INK:FlxColor = 0xFF2E0C54;
+	static inline var PINK:FlxColor = 0xFFFF18D6;
+	static inline var GREEN:FlxColor = 0xFFCAFF4D;
+
+	var chips:Array<FlxText> = [];
+	var chipBoxes:Array<FlxSprite> = [];
+	var stepTxt:FlxText;
+	var pctTxt:FlxText;
+	var countTxt:FlxText;
+	var speedTxt:FlxText;
+	var timeTxt:FlxText;
+	var ramTxt:FlxText;
+
+	var step:Int = 0;
+	var startTime:Float = 0;
+	var stepStart:Float = 0;
+	var lastInfo:Float = 0;
+	var speedAt:Float = 0;
+	var lastNotes:Float = 0;
+	var notesPerSec:Float = 0;
 	#end
 
 	#if HSCRIPT_ALLOWED
@@ -176,6 +203,8 @@ class LoadingState extends MusicBeatState
 		funkay.setGraphicSize(0, FlxG.height);
 		funkay.updateHitbox();
 		addBehindBar(funkay);
+
+		if(songPrepped && PlayState.SONG != null) makeChartInfo();
 		#end
 		super.create();
 
@@ -190,6 +219,124 @@ class LoadingState extends MusicBeatState
 	{
 		insert(members.indexOf(barGroup), obj);
 	}
+
+	#if !PSYCH_WATERMARKS
+	function infoText(x:Float, y:Float, str:String, size:Int, color:FlxColor):FlxText
+	{
+		var t:FlxText = new FlxText(x, y, 0, str, size);
+		t.setFormat(Paths.font('jetbrains.ttf'), size, color, LEFT);
+		t.antialiasing = ClientPrefs.data.antialiasing;
+		addBehindBar(t);
+		return t;
+	}
+
+	function makeChartInfo()
+	{
+		var song:SwagSong = PlayState.SONG;
+		startTime = stepStart = speedAt = haxe.Timer.stamp();
+
+		infoText(INFO_X, 28, 'NOW LOADING', 16, PINK);
+		var nameTxt:FlxText = infoText(INFO_X, 48, song.song, 50, INK);
+		while(nameTxt.size > 20 && nameTxt.width > INFO_END - INFO_X) nameTxt.size -= 2;
+		infoText(INFO_X, 110, Difficulty.getString() + '  |  ' + song.player1 + ' vs ' + song.player2, 18, INK).alpha = 0.67;
+
+		for (i in 0...3)
+		{
+			var box:FlxSprite = new FlxSprite(0, 144).makeGraphic(1, 1, INK);
+			box.origin.set();
+			box.scale.y = 30;
+			addBehindBar(box);
+			chipBoxes.push(box);
+			chips.push(infoText(0, 148, '', 16, GREEN));
+		}
+		chips[0].text = CoolUtil.floorDecimal(song.bpm, 2) + ' BPM';
+		chips[1].text = CoolUtil.floorDecimal(song.speed, 2) + ' Scrollspeed';
+
+		stepTxt = infoText(INFO_X, 192, '', 22, INK);
+		pctTxt = infoText(0, 192, '', 22, PINK);
+		countTxt = infoText(INFO_X, 228, '', 19, INK);
+		speedTxt = infoText(0, 228, '', 19, INK);
+		timeTxt = infoText(INFO_X, 256, '', 19, INK);
+		ramTxt = infoText(0, 256, '', 19, INK);
+		timeTxt.alpha = ramTxt.alpha = 0.67;
+		updateChartInfo();
+	}
+
+	function updateChartInfo()
+	{
+		var now:Float = haxe.Timer.stamp();
+		if(now - lastInfo < 0.05) return;
+		lastInfo = now;
+
+		var cur:Int = chartReady ? 2 : ChartLoader.status == 'making cache' ? 1 : 0;
+		if(cur > step)
+		{
+			step = cur;
+			stepStart = now;
+		}
+		var pr:Float = switch(step)
+		{
+			case 0: ChartLoader.progress;
+			case 1: BinCache.progress;
+			default: loadMax > 0 ? loaded / loadMax : -1;
+		}
+		if(pr > 1) pr = 1;
+		stepTxt.text = STEPS[step];
+		pctTxt.text = pr >= 0 ? Math.floor(pr * 100) + '%' : '';
+
+		var notes:Float = ChartLoader.noteCount();
+		var total:Float = ChartLoader.notesTotal;
+		if(now - speedAt >= 0.25)
+		{
+			var made:Float = Math.max(0, notes - lastNotes) / (now - speedAt);
+			notesPerSec = notesPerSec <= 0 ? made : notesPerSec + (made - notesPerSec) * 0.5;
+			lastNotes = notes;
+			speedAt = now;
+		}
+
+		countTxt.text = '';
+		if(notes > 0)
+		{
+			countTxt.text = FlxStringUtil.formatMoney(notes, false) + (total > 0 ? ' / ' + FlxStringUtil.formatMoney(total, false) : '') + ' notes';
+			chips[2].text = FlxStringUtil.formatMoney(total > 0 ? total : notes, false) + ' notes';
+		}
+
+		var inStep:Float = now - stepStart;
+		speedTxt.text = '';
+		if(step == 0 && notesPerSec > 0) speedTxt.text = shortNum(notesPerSec) + ' notes/s';
+		else if(step < 2 && pr > 0 && inStep > 0) speedTxt.text = CoolUtil.floorDecimal(pr * 100 / inStep, 1) + '%/s';
+
+		var eta:String = '-';
+		if(pr >= 1) eta = '0s';
+		else if(pr > 0.02 && inStep > 0.3) eta = shortTime(inStep * (1 - pr) / pr);
+		timeTxt.text = 'ETA ' + eta + '   |   Elapsed ' + FlxStringUtil.formatTime(now - startTime);
+		ramTxt.text = 'RAM ' + FlxStringUtil.formatBytes(debug.FPSCounter.currentRAM()) + ' / peak ' + FlxStringUtil.formatBytes(debug.FPSCounter.peakRAM());
+
+		for (t in [pctTxt, speedTxt, ramTxt]) t.x = INFO_END - t.width;
+
+		var x:Float = INFO_X;
+		for (i => t in chips)
+		{
+			t.visible = chipBoxes[i].visible = t.text.length > 0;
+			if(!t.visible) continue;
+			chipBoxes[i].x = x;
+			chipBoxes[i].scale.x = t.width + 20;
+			t.x = x + 10;
+			x += t.width + 30;
+		}
+	}
+
+	static function shortTime(s:Float):String
+		return s < 60 ? Math.round(s * 10) / 10 + 's' : FlxStringUtil.formatTime(s);
+
+	static function shortNum(n:Float):String
+	{
+		if(n >= 1000000) return Math.round(n / 100000) / 10 + 'M';
+		if(n >= 1000) return Math.round(n / 100) / 10 + 'k';
+		return Std.string(Math.round(n));
+	}
+	#end
+	// ripped this STRAIGHT from prereset bro sobsobsobsob
 
 	var transitioning:Bool = false;
 	override function update(elapsed:Float)
@@ -303,6 +450,8 @@ class LoadingState extends MusicBeatState
 			pessy.velocity.x = 0;
 			FlxTween.tween(pessy, {y: 10}, 0.65, {ease: FlxEase.quadOut});
 		}
+		#else
+		if(stepTxt != null) updateChartInfo();
 		#end
 	}
 
@@ -339,6 +488,7 @@ class LoadingState extends MusicBeatState
 		loadMax = 0;
 		initialThreadCompleted = true;
 		isIntrusive = false;
+		songPrepped = false;
 
 		FlxTransitionableState.skipNextTransIn = true;
 		if (threadPool != null) threadPool.shutdown(); // kill all workers safely
@@ -413,6 +563,7 @@ class LoadingState extends MusicBeatState
 
 	static var initialThreadCompleted:Bool = true;
 	static var chartReady:Bool = true;
+	static var songPrepped:Bool = false;
 	static var dontPreloadDefaultVoices:Bool = false;
 	static function _startPool()
 	{
@@ -441,6 +592,8 @@ class LoadingState extends MusicBeatState
 			return;
 		}
 
+		songPrepped = true;
+		ChartLoader.setCount(0);
 		// parse + cache big charts here instead of freezing playstate
 		chartReady = true;
 		if (notefield.Playfield.hasPending())
