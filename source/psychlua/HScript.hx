@@ -553,6 +553,12 @@ class CustomInterp extends crowplexus.hscript.Interp
 		var f = get(o, funcToRun);
 
 		if (f == null) {
+			// new flixel killed this one but half the shader mods out there still use it
+			if (funcToRun == 'setFilters' && (o is FlxCamera)) {
+				cast(o, FlxCamera).filters = args[0];
+				return null;
+			}
+
 			Iris.error('Tried to call null function $funcToRun', posInfos());
 			return null;
 		}
