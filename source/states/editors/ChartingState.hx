@@ -4999,6 +4999,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			upperBox.isMinimized = true;
 			upperBox.bg.visible = false;
 
+			//nah bro, thats la sus!
 			fileDialog.open(null, null, [new openfl.net.FileFilter('Charts', '*.thr;*.json')], function()
 			{
 				var path:String = fileDialog.path;

@@ -6,7 +6,7 @@
 ![lime](https://img.shields.io/badge/lime-funkin%20fork-green)
 ![openfl](https://img.shields.io/badge/openfl-funkin%20fork-blue)
 ![flixel](https://img.shields.io/badge/flixel-funkin%20fork-lightblue)
-![platforms](https://img.shields.io/badge/platforms-windows%20%7C%20mac%20%7C%20linux-lightgrey)
+![platforms](https://img.shields.io/badge/platforms-windows%20%7C%20linux-lightgrey)
 ![license](https://img.shields.io/badge/license-apache%202.0-yellow)
 
 ok so the old threadripper engine (fnf-table-engine) got cancelled. it was built on js engine / psych 0.6.3 and it got way too messy to keep going so i nuked it and started over from zero
