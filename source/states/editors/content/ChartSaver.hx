@@ -50,7 +50,7 @@ class ChartSaver
 					default: if(pack != null) writeStream(true) else writeText(PsychJsonPrinter.print(song, ['sectionNotes', 'events']));
 				}
 				// saving changes the file so the old editor cache is dead, just write a new one, we have the notes right here
-				if(format != '.thr' && pack != null && pack.count >= PackCache.MIN_NOTES)
+				if((format != '.thr' || parts == 1) && pack != null && pack.count >= PackCache.MIN_NOTES)
 				{
 					status = 'Caching chart...';
 					try PackCache.save(path, pack, song) catch(e:Dynamic) trace('saved fine, editor cache didnt: $e');

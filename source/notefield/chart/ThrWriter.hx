@@ -30,6 +30,8 @@ class ThrWriter
 	inline static var MAGIC_LENGTHS:Int = 0x4C4C4254;
 	inline static var FLAG_FILTERED = 1;
 	inline static var FLAG_SORTED = 2;
+	// each one is 16 more bytes and lengths.bin has to fit in one Bytes
+	inline static var MAX_EXACT:Int = 1 << 24;
 
 	public var method:String = 'Deflate';
 	public var level:String = 'Normal';
@@ -42,22 +44,24 @@ class ThrWriter
 	public var bytesOut:Float = 0;
 
 	var total:Float = 0;
-	var built:Float = 0;
-	var packed:Int = 0;
-	var jobs:Array<Job> = [];
+	var saved:Float = 0;
 	var lvl:Int = 5;
 	var how:Int = DEFLATE;
+	var bufSize:Int = 0;
+	var spare:Array<Bytes> = [];
+	var spareOut:Array<Bytes> = [];
+	var queue:sys.thread.Deque<Job> = new sys.thread.Deque();
+	var room:sys.thread.Lock = new sys.thread.Lock();
+	var doneLock:sys.thread.Lock = new sys.thread.Lock();
+	var lock:sys.thread.Mutex = new sys.thread.Mutex();
+	var zipLock:sys.thread.Mutex = new sys.thread.Mutex();
+	var err:String = null;
 	var tmp4:Bytes = Bytes.alloc(4);
 
 	public function new() {}
 
 	public function progress():Float
-	{
-		if(total <= 0) return 0;
-		var b:Float = Math.min(1, built / total);
-		var p:Float = jobs.length > 0 ? packed / jobs.length : 0;
-		return b * 0.3 + p * 0.7;
-	}
+		return total > 0 ? Math.min(1, saved / total) : 0;
 
 	public function write(path:String, parts:Array<ThrPart>):Void
 	{
@@ -67,14 +71,44 @@ class ThrWriter
 		lvl = levelNumber(levelUsed);
 		how = lvl <= 0 ? STORE : method == 'LZMA' ? LZMA : method == 'Zstd' ? ZSTD : DEFLATE;
 		crcTable();
+		bufSize = HEADER + notesPerFile(perFile) * REC;
 
+		// files go to disk as soon as theyre packed, 10b notes is 160gb of buffers if you wait for all of them
+		var tmp:String = path + '.saving';
+		var zip:ZipOut = new ZipOut(tmp);
+		var workers:Int = startWorkers(zip);
+		try buildAll(path, parts) catch(e:Dynamic) fail(e);
+		for (_ in 0...workers) queue.add(null);
+		for (_ in 0...workers) doneLock.wait();
+		spare = [];
+		spareOut = [];
+
+		if(err == null) {
+			status = 'Writing file...';
+			try zip.finish() catch(e:Dynamic) fail(e);
+		}
+		if(err != null) {
+			zip.abort();
+			try sys.FileSystem.deleteFile(tmp) catch(_:Dynamic) {}
+			var low:String = err.toLowerCase();
+			if(low.indexOf('memory') >= 0 || low.indexOf('alloc') >= 0) throw 'out of ram compressing, lower the level or notes per file';
+			throw err;
+		}
+		bytesOut = zip.written;
+		if (sys.FileSystem.exists(path)) sys.FileSystem.deleteFile(path);
+		sys.FileSystem.rename(tmp, path);
+		status = null;
+	}
+
+	function buildAll(path:String, parts:Array<ThrPart>):Void
+	{
 		var name:String = haxe.io.Path.withoutExtension(haxe.io.Path.withoutDirectory(path.split('\\').join('/')));
 		var metaParts:Array<Dynamic> = [];
 		var mainSong:Dynamic = null;
 		var mainEvents:Array<Dynamic> = null;
 		for(i in 0...parts.length) {
 			var prefix:String = i == 0 ? '' : 'part' + (i + 1) + '-';
-			status = 'Packing ' + parts[i].name + '...';
+			status = 'Packing ' + parts[i].name + ' (' + levelUsed + ')...';
 			var r = buildPart(parts[i], prefix);
 			Reflect.setField(r.meta, 'prefix', prefix);
 			if(i == 0) {
@@ -88,7 +122,7 @@ class ThrWriter
 		}
 
 		var evText:String = haxe.Json.stringify({song: {events: mainEvents != null ? mainEvents : []}}, mainEvents != null && mainEvents.length > 100000 ? null : '\t');
-		jobs.push(Job.text(name + '-events.json', evText));
+		push(Job.text(name + '-events.json', evText));
 		var meta:Dynamic = {
 			song: mainSong,
 			tbl: {
@@ -101,27 +135,7 @@ class ThrWriter
 				parts: metaParts
 			}
 		};
-		jobs.push(Job.text(name + '-metadata.json', haxe.Json.stringify(meta, null, '\t')));
-
-		status = 'Compressing (' + levelUsed + ')...';
-		packAll();
-
-		status = 'Writing file...';
-		var tmp:String = path + '.saving';
-		var zip:ZipOut = new ZipOut(tmp);
-		try {
-			for(j in jobs) zip.add(j.name, j.method, j.crc, j.size, j.out, j.outPos, j.outLen);
-			zip.finish();
-		} catch(e:Dynamic) {
-			zip.abort();
-			try sys.FileSystem.deleteFile(tmp) catch(_:Dynamic) {}
-			throw e;
-		}
-		bytesOut = zip.written;
-		jobs = [];
-		if (sys.FileSystem.exists(path)) sys.FileSystem.deleteFile(path);
-		sys.FileSystem.rename(tmp, path);
-		status = null;
+		push(Job.text(name + '-metadata.json', haxe.Json.stringify(meta, null, '\t')));
 	}
 
 	static function countNotes(song:Dynamic):Float
@@ -135,47 +149,88 @@ class ThrWriter
 		return n;
 	}
 
-	function packAll():Void
+	function startWorkers(zip:ZipOut):Int
 	{
-		packed = 0;
 		var want:Int = threads < 1 ? 1 : threads;
 		// big lzma/zstd dictionaries eat ram like crazy per thread
 		if (how == LZMA) want = Std.int(Math.min(want, lvl >= 7 ? 2 : 4));
 		else if(how == ZSTD && lvl >= 9) want = Std.int(Math.min(want, 4));
-		if(want > jobs.length) want = jobs.length;
+		// every thread holds about 3 buffers, keep all of them under 4gb or so
+		want = Std.int(Math.min(want, Math.max(2, 4294967296.0 / (bufSize * 3.0))));
+		want = Std.int(Math.min(want, Math.ffloor(total / notesPerFile(perFile)) + 2));
 
-		var next:Int = 0;
-		var err:String = null;
-		var lock:sys.thread.Mutex = new sys.thread.Mutex();
-		var doneLock:sys.thread.Lock = new sys.thread.Lock();
-		var f:Bool = filter && lvl > 0;
-		for (t in 0...want) {
-			sys.thread.Thread.create(() -> {
-				while (true) {
-					lock.acquire();
-					var i:Int = next++;
-					var stop:Bool = err != null;
-					lock.release();
-					if(stop || i >= jobs.length) break;
-					try jobs[i].run(how, lvl, f) catch (e:Dynamic) {
-						lock.acquire();
-						if(err == null) err = Std.string(e);
-						lock.release();
-					}
-					lock.acquire();
-					packed++;
-					lock.release();
-				}
-				doneLock.release();
-			});
-		}
-		for(t in 0...want) doneLock.wait();
-		if(err != null) {
-			var low:String = err.toLowerCase();
-			if(low.indexOf('memory') >= 0 || low.indexOf('alloc') >= 0) throw 'out of ram compressing, lower the level or notes per file';
-			throw err;
-		}
+		for (_ in 0...want + 2) room.release();
+		for (_ in 0...want) sys.thread.Thread.create(() -> work(zip));
+		return want;
 	}
+
+	function work(zip:ZipOut):Void
+	{
+		var f:Bool = filter && lvl > 0;
+		while (true) {
+			var j:Job = queue.pop(true);
+			if(j == null) break;
+			if(err == null) {
+				try {
+					j.run(this, how, lvl, f);
+					addToZip(zip, j);
+				} catch(e:Dynamic) fail(e);
+			}
+			if(j.canFilter) toss(j.data);
+			if(j.dst != null) toss(j.dst, true);
+			j.data = j.out = j.dst = null;
+			room.release();
+		}
+		doneLock.release();
+	}
+
+	function addToZip(zip:ZipOut, j:Job):Void
+	{
+		zipLock.acquire();
+		try {
+			zip.add(j.name, j.method, j.crc, j.size, j.out, j.outPos, j.outLen);
+			if(j.canFilter) saved += j.records;
+		} catch(e:Dynamic) {
+			zipLock.release();
+			throw e;
+		}
+		zipLock.release();
+	}
+
+	// waits here when the workers are behind
+	function push(j:Job):Void
+	{
+		room.wait();
+		if(err != null) throw err;
+		queue.add(j);
+	}
+
+	function fail(e:Dynamic):Void
+	{
+		lock.acquire();
+		if(err == null) err = Std.string(e);
+		lock.release();
+	}
+
+	// buffers go around in circles, the gc is way too slow to notice the old ones
+	public function grab(forOut:Bool = false):Bytes
+	{
+		lock.acquire();
+		var b:Bytes = (forOut ? spareOut : spare).pop();
+		lock.release();
+		if(b != null) return b;
+		return Bytes.alloc(forOut ? outRoom(bufSize) : bufSize);
+	}
+
+	public function toss(b:Bytes, forOut:Bool = false):Void
+	{
+		lock.acquire();
+		(forOut ? spareOut : spare).push(b);
+		lock.release();
+	}
+
+	public static inline function outRoom(len:Int):Int
+		return len + (len >> 2) + 65536;
 
 	function buildPart(part:ThrPart, prefix:String):{meta:Dynamic, song:Dynamic, events:Array<Dynamic>}
 	{
@@ -214,7 +269,7 @@ class ThrWriter
 		function flushFile():Void {
 			if (buf == null) return;
 			header(buf, MAGIC_NOTES, REC, inFile, fileIndex * 1.0 * per, sorted ? FLAG_SORTED : 0);
-			jobs.push(Job.bin(notesName(prefix, fileIndex), buf, HEADER + inFile * REC, inFile, REC, true));
+			push(Job.bin(notesName(prefix, fileIndex), buf, HEADER + inFile * REC, inFile, REC, true));
 			fileIndex++;
 			buf = null;
 			inFile = 0;
@@ -241,7 +296,6 @@ class ThrWriter
 			var list:Array<Dynamic> = part.notes != null ? part.notes(k) : sec != null && Std.isOfType(sec.sectionNotes, Array) ? sec.sectionNotes : null;
 			var all:Int = rn + (list != null ? list.length : 0);
 			for (i in 0...all) {
-				built++;
 				var time:Float = 0;
 				var lane:Int = 0;
 				var len:Float = 0;
@@ -280,12 +334,12 @@ class ThrWriter
 					}
 					len = s != null ? s : 0;
 				}
-				if(buf == null) buf = Bytes.alloc(HEADER + per * REC);
+				if(buf == null) buf = grab();
 				var o:Int = HEADER + inFile * REC;
 				buf.setDouble(o, time);
 				buf.setFloat(o + 8, len);
 				tmp4.setFloat(0, len);
-				if (tmp4.getFloat(0) != len) {
+				if (exactCount < MAX_EXACT && tmp4.getFloat(0) != len) {
 					exact.addDouble(global);
 					exact.addDouble(len);
 					exactCount++;
@@ -313,21 +367,21 @@ class ThrWriter
 			secBytes.setInt32(at + 32, Std.int(hi));
 		}
 		flushFile();
-		jobs.push(Job.bin('notes/' + prefix + 'sections.bin', secBytes, secBytes.length, secCount, SEC_REC, false));
+		push(Job.bin('notes/' + prefix + 'sections.bin', secBytes, secBytes.length, secCount, SEC_REC, false));
 
 		if (extras.length > 0) {
 			var text:Bytes = Bytes.ofString(haxe.Serializer.run(extras));
 			var b:Bytes = Bytes.alloc(HEADER + text.length);
 			header(b, MAGIC_EXTRAS, 1, extras.length, 0, 0);
 			b.blit(HEADER, text, 0, text.length);
-			jobs.push(Job.bin('notes/' + prefix + 'extras.bin', b, b.length, 0, 1, false));
+			push(Job.bin('notes/' + prefix + 'extras.bin', b, b.length, 0, 1, false));
 		}
 		if(exactCount > 0) {
 			var raw:Bytes = exact.getBytes();
 			var b:Bytes = Bytes.alloc(HEADER + raw.length);
 			header(b, MAGIC_LENGTHS, 16, exactCount, 0, 0);
 			b.blit(HEADER, raw, 0, raw.length);
-			jobs.push(Job.bin('notes/' + prefix + 'lengths.bin', b, b.length, 0, 1, false));
+			push(Job.bin('notes/' + prefix + 'lengths.bin', b, b.length, 0, 1, false));
 		}
 		if (global == 0) first = last = 0;
 
@@ -507,6 +561,7 @@ private class Job
 	public var crc:Int = 0;
 	public var size:Int = 0;
 	public var out:Bytes;
+	public var dst:Bytes; // borrowed, goes back when the file is written
 	public var outPos:Int = 0;
 	public var outLen:Int = 0;
 
@@ -532,23 +587,24 @@ private class Job
 		return j;
 	}
 
-	public function run(how:Int, level:Int, filter:Bool):Void
+	public function run(w:ThrWriter, how:Int, level:Int, filter:Bool):Void
 	{
 		var body:Bytes = data;
 		if (filter && canFilter && records > 0) {
-			body = Bytes.alloc(len);
+			body = w.grab();
 			body.blit(0, data, 0, 32);
 			body.setInt32(24, body.getInt32(24) | 1);
 			ThrWriter.filterBin(data, 32, body, 32, records, recSize);
+			w.toss(data);
+			data = body;
 		}
-		data = null;
 		size = len;
 		crc = ThrWriter.crc32(body, 0, len);
 		// text is tiny, deflate is fine
-		pack(isText && how != 0 ? 8 : how, level, body);
+		pack(w, isText && how != 0 ? 8 : how, level, body);
 	}
 
-	function pack(how:Int, level:Int, body:Bytes):Void
+	function pack(w:ThrWriter, how:Int, level:Int, body:Bytes):Void
 	{
 		method = 0;
 		out = body;
@@ -556,9 +612,10 @@ private class Job
 		outLen = len;
 		if(how == 0 || level <= 0 || len == 0) return;
 
+		// sections and the jsons can be any size so they get their own
+		var dst:Bytes = canFilter ? (this.dst = w.grab(true)) : Bytes.alloc(ThrWriter.outRoom(len));
+
 		if(how == 14) {
-			var room:Int = len + (len >> 2) + 65536;
-			var dst:Bytes = Bytes.alloc(room);
 			var props:Bytes = Bytes.alloc(5);
 			var n:Int = Native.lzmaEncode(body, 0, len, dst, 9, props, level, ThrWriter.lzmaDict(level, len));
 			if (n > 0 && n + 9 < len) {
@@ -573,7 +630,6 @@ private class Job
 			return;
 		}
 		if(how == 93) {
-			var dst:Bytes = Bytes.alloc(len + (len >> 7) + 65536);
 			var n:Int = Native.zstdEncode(body, 0, len, dst, 0, ThrWriter.zstdLevel(level));
 			if(n > 0 && n < len) {
 				method = 93;
@@ -583,13 +639,16 @@ private class Job
 			return;
 		}
 		var input:Bytes = len == body.length ? body : body.sub(0, len);
-		var z:Bytes = haxe.zip.Compress.run(input, ThrWriter.deflateLevel(level));
+		var z:haxe.zip.Compress = new haxe.zip.Compress(ThrWriter.deflateLevel(level));
+		z.setFlushMode(haxe.zip.FlushMode.FINISH);
+		var r = z.execute(input, 0, dst, 0);
+		z.close();
 		// zlib adds 2 bytes of header and 4 of checksum, zip wants it naked
-		if (z.length - 6 < len) {
+		if (r.done && r.write - 6 < len) {
 			method = 8;
-			out = z;
+			out = dst;
 			outPos = 2;
-			outLen = z.length - 6;
+			outLen = r.write - 6;
 		}
 	}
 }
