@@ -63,6 +63,7 @@ class PsychUIInputText extends FlxSpriteGroup
 	public function new(x:Float = 0, y:Float = 0, wid:Int = 100, ?text:String = '', size:Int = 8)
 	{
 		super(x, y);
+		wid = Std.int(Math.max(3, wid));
 		this.bg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		this.behindText = new FlxSprite(1, 1).makeGraphic(1, 1, FlxColor.WHITE);
 		this.selection = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
@@ -85,7 +86,8 @@ class PsychUIInputText extends FlxSpriteGroup
 		updateHitbox();
 		this.text = text;
 
-		FlxG.stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
+		if (FlxG.stage != null)
+			FlxG.stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
 	}
 	
 	public var selectIndex:Int = -1;
@@ -96,7 +98,9 @@ class PsychUIInputText extends FlxSpriteGroup
 	public var inInsertMode:Bool = false;
 	function onKeyDown(e:KeyboardEvent)
 	{
-		if(focusOn != this) return;
+		if (focusOn != this || e == null || text == null) return;
+		caretIndex = caretIndex;
+		if (selectIndex < -1 || selectIndex > text.length) selectIndex = -1;
 
 		var keyCode:Int = e.keyCode;
 		var charCode:Int = e.charCode;
@@ -114,78 +118,70 @@ class PsychUIInputText extends FlxSpriteGroup
 		{
 			switch(flxKey)
 			{
-				case A: //select all text
-					selectIndex = Std.int(Math.min(0, text.length - 1));
+				case A: // select all text
+					selectIndex = 0;
 					caretIndex = text.length;
 
-				case X, C: //cut/copy selected text to clipboard
-					if(caretIndex >= 0 && selectIndex != 0 && caretIndex != selectIndex)
+				case X, C: // copy/cut selected text
+					if (selectIndex >= 0 && selectIndex != caretIndex)
 					{
-						Clipboard.text = text.substring(caretIndex, selectIndex);
-						if(flxKey == X)
-							deleteSelection();
+						var start:Int = Std.int(Math.min(selectIndex, caretIndex));
+						var end:Int = Std.int(Math.max(selectIndex, caretIndex));
+						Clipboard.text = text.substring(start, end);
+						if (flxKey == X) deleteSelection();
 					}
 
-				case V: //paste from clipboard
-					if(Clipboard.text == null) return;
-
-					if(selectIndex > -1 && selectIndex != caretIndex)
-						deleteSelection();
-
-					var lastText = text;
-					text = text.substring(0, caretIndex) + Clipboard.text + text.substring(caretIndex);
-					caretIndex += Clipboard.text.length;
-					if(onChange != null) onChange(lastText, text);
-					if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
+				case V: // paste filtered text, respecting selection and maxLength
+					var clipboardText:String = Clipboard.text;
+					if (clipboardText == null || clipboardText.length == 0) return;
+					var lastText:String = text;
+					var start:Int = caretIndex;
+					var end:Int = caretIndex;
+					if (selectIndex >= 0 && selectIndex != caretIndex)
+					{
+						start = Std.int(Math.min(selectIndex, caretIndex));
+						end = Std.int(Math.max(selectIndex, caretIndex));
+					}
+					start = Std.int(Math.max(0, Math.min(text.length, start)));
+					end = Std.int(Math.max(start, Math.min(text.length, end)));
+					var insertion:String = filter(clipboardText);
+					var remaining:Int = maxLength > 0 ? maxLength - (text.length - (end - start)) : insertion.length;
+					if (maxLength > 0) insertion = insertion.substr(0, Std.int(Math.max(0, remaining)));
+					if (insertion.length == 0 && start == end) return;
+					text = text.substring(0, start) + insertion + text.substring(end);
+					caretIndex = start + insertion.length;
+					selectIndex = -1;
+					if (lastText != text) notifyChange(lastText);
 
 				case BACKSPACE:
-					if(selectIndex < 0 || selectIndex == caretIndex)
+					if (selectIndex >= 0 && selectIndex != caretIndex)
+						deleteSelection();
+					else if (caretIndex > 0)
 					{
-						var lastText = text;
-						var deletedText:String = text.substr(0, Std.int(Math.max(0, caretIndex-1)));
-						var space:Int = deletedText.lastIndexOf(' ');
-						if(space > -1 && space != caretIndex-1)
-						{
-							var start:String = deletedText.substring(0, space+1);
-							var end:String = text.substring(caretIndex);
-							caretIndex -= Std.int(Math.max(0, text.length - (start.length + end.length)));
-							text = start + end;
-						}
-						else
-						{
-							text = text.substring(caretIndex);
-							caretIndex = 0;
-						}
+						var lastText:String = text;
+						var start:Int = caretIndex;
+						while (start > 0 && text.charAt(start - 1) == ' ') start--;
+						while (start > 0 && text.charAt(start - 1) != ' ') start--;
+						text = text.substring(0, start) + text.substring(caretIndex);
+						caretIndex = start;
 						selectIndex = -1;
-						if(onChange != null) onChange(lastText, text);
-						if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
+						_nextAccent = NONE;
+						if (lastText != text) notifyChange(lastText);
 					}
-					else deleteSelection();
 
 				case DELETE:
-					if(selectIndex < 0 || selectIndex == caretIndex)
+					if (selectIndex >= 0 && selectIndex != caretIndex)
+						deleteSelection();
+					else if (caretIndex < text.length)
 					{
-						// This is| a test
-						// This is test
-						var deletedText:String = text.substring(caretIndex);
-						var spc:Int = 0;
-						var space:Int = deletedText.indexOf(' ');
-						while(deletedText.substr(spc, 1) == ' ')
-						{
-							spc++;
-							space = deletedText.substr(spc).indexOf(' ');
-						}
-
-						var lastText = text;
-						if(space > -1)
-						{
-							text = text.substr(0, caretIndex) + text.substring(caretIndex + space + spc);
-						}
-						else text = text.substr(0, caretIndex);
-						if(onChange != null) onChange(lastText, text);
-						if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
+						var lastText:String = text;
+						var end:Int = caretIndex;
+						while (end < text.length && text.charAt(end) == ' ') end++;
+						while (end < text.length && text.charAt(end) != ' ') end++;
+						text = text.substring(0, caretIndex) + text.substring(end);
+						selectIndex = -1;
+						if (lastText != text) notifyChange(lastText);
 					}
-					else deleteSelection();
 
 				case LEFT:
 					if(caretIndex > 0)
@@ -264,17 +260,20 @@ class PsychUIInputText extends FlxSpriteGroup
 				inInsertMode = !inInsertMode;
 
 			case BACKSPACE: //Delete letter to the left of caret
-				if(caretIndex <= 0) return;
-
-				if(selectIndex > -1 && selectIndex != caretIndex)
+				if (selectIndex > -1 && selectIndex != caretIndex)
 					deleteSelection();
 				else
 				{
-					var lastText = text;
-					text = text.substring(0, caretIndex-1) + text.substring(caretIndex);
-					caretIndex--;
-					if(onChange != null) onChange(lastText, text);
-					if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
+					var lastText:String = text;
+					var index:Int = Std.int(Math.max(0, Math.min(text.length, caretIndex)));
+					if (index <= 0) return;
+
+					// set_text() clamps the caret when the string gets shorter,
+					// so restore the intended position after changing the text.
+					text = text.substring(0, index - 1) + text.substring(index);
+					caretIndex = index - 1;
+					selectIndex = -1;
+					if (lastText != text) notifyChange(lastText);
 				}
 				_nextAccent = NONE;
 
@@ -296,8 +295,8 @@ class PsychUIInputText extends FlxSpriteGroup
 
 				if(caretIndex >= text.length) caretIndex = text.length;
 				
-				if(onChange != null) onChange(lastText, text);
-				if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
+				selectIndex = -1;
+				if (lastText != text) notifyChange(lastText);
 			
 			case SPACE: //space or last accent pressed
 				if(_nextAccent != NONE) _typeLetter(getAccentCharCode(_nextAccent));
@@ -381,11 +380,13 @@ class PsychUIInputText extends FlxSpriteGroup
 	public var unfocus:Void->Void;
 	public static function set_focusOn(v:PsychUIInputText)
 	{
-		if(focusOn != null && focusOn != v && focusOn.exists)
+		if (focusOn != null && focusOn != v)
 		{
-			if(focusOn.unfocus != null) focusOn.unfocus();
-			focusOn.resetCaret();
+			var previous:PsychUIInputText = focusOn;
+			if (previous.exists && previous.unfocus != null) previous.unfocus();
+			if (previous.exists) previous.resetCaret();
 		}
+		if (v != null && !v.exists) v = null;
 		return (focusOn = v);
 	}
 
@@ -469,94 +470,93 @@ class PsychUIInputText extends FlxSpriteGroup
 
 	public function updateCaret()
 	{
-		if(textObj == null || !textObj.exists) return;
+		if (textObj == null || !textObj.exists || textObj.textField == null) return;
+		if (_boundaries == null) _boundaries = [];
+		if (text == null) text = '';
+		caretIndex = Std.int(Math.max(0, Math.min(text.length, caretIndex)));
+		if (selectIndex < -1 || selectIndex > text.length) selectIndex = -1;
 
 		var textField = textObj.textField;
 		textField.setSelection(caretIndex, caretIndex);
 		_caretTime = 0;
-		if(caret != null && caret.exists)
+		var baseX:Float = textObj.x + 1 - textField.scrollH;
+		var caretX:Float = baseX;
+		if (caretIndex > 0 && _boundaries.length > 0)
+			caretX += _boundaries[Std.int(Math.min(_boundaries.length - 1, caretIndex - 1))];
+
+		if (caret != null && caret.exists)
 		{
 			caret.y = textObj.y + 2;
-			caret.x = textObj.x + 1 - textObj.textField.scrollH;
-			if(caretIndex > 0)
-				caret.x += _boundaries[Std.int(Math.max(0, Math.min(_boundaries.length-1, caretIndex-1)))];
+			caret.x = caretX;
 		}
-		
-		if(selection != null && selection.exists)
+
+		if (selection != null && selection.exists)
 		{
+			var anchorX:Float = baseX;
+			if (selectIndex > 0 && _boundaries.length > 0)
+				anchorX += _boundaries[Std.int(Math.min(_boundaries.length - 1, selectIndex - 1))];
+			var left:Float = Math.min(anchorX, caretX);
+			var right:Float = Math.max(anchorX, caretX);
+			var minX:Float = textObj.x;
+			var maxX:Float = textObj.x + textObj.width;
+			left = Math.max(minX, Math.min(maxX, left));
+			right = Math.max(left, Math.min(maxX, right));
+			selection.x = left;
 			selection.y = textObj.y + 2;
-			selection.x = textObj.x + 1 - textObj.textField.scrollH;
-			if(selectIndex > 0)
-				selection.x += _boundaries[Std.int(Math.max(0, Math.min(_boundaries.length-1, selectIndex-1)))];
-
-			selection.scale.y = textField.textHeight;
-			selection.scale.x = caret.x - selection.x;
-			if(selection.scale.x < 0)
-			{
-				selection.scale.x = Math.abs(selection.scale.x);
-				selection.x -= selection.scale.x;
-			}
-
-			if(selection.x < textObj.x)
-			{
-				var diff:Float = textObj.x - selection.x;
-				selection.x += diff;
-				selection.scale.x -= diff;
-			}
-			if(selection.x + selection.scale.x > textObj.x + textObj.width)
-				selection.scale.x += (textObj.x + textObj.width - selection.x - selection.scale.x);
-
+			selection.scale.x = Math.max(0, right - left);
+			selection.scale.y = Math.max(0, textField.textHeight);
 			selection.updateHitbox();
-
-			if(text.length > 0)
-			{
-				textObj.removeFormat(selectedFormat);
-				if(selectIndex != -1 && selectIndex != caretIndex)
-				{
-					textObj.addFormat(selectedFormat, caretIndex < selectIndex ? caretIndex : selectIndex, caretIndex < selectIndex ? selectIndex : caretIndex);
-				}
-			}
 		}
-		else if(text.length > 0) textObj.removeFormat(selectedFormat);
+
+		if (text.length > 0 && textObj != null && textObj.exists)
+		{
+			textObj.removeFormat(selectedFormat);
+			if (selectIndex >= 0 && selectIndex != caretIndex)
+				textObj.addFormat(selectedFormat, Std.int(Math.min(caretIndex, selectIndex)), Std.int(Math.max(caretIndex, selectIndex)));
+		}
+		else if (textObj != null && textObj.exists) textObj.removeFormat(selectedFormat);
 	}
 
 	function deleteSelection()
 	{
+		if (text == null || selectIndex < 0 || selectIndex == caretIndex) return;
 		var lastText:String = text;
-		if(selectIndex > caretIndex)
-		{
-			text = text.substring(0, caretIndex) + text.substring(selectIndex);
-		}
-		else
-		{
-			text = text.substring(0, selectIndex) + text.substring(caretIndex);
-			caretIndex = selectIndex;
-		}
+		var start:Int = Std.int(Math.max(0, Math.min(text.length, Math.min(selectIndex, caretIndex))));
+		var end:Int = Std.int(Math.max(start, Math.min(text.length, Math.max(selectIndex, caretIndex))));
+		text = text.substring(0, start) + text.substring(end);
+		caretIndex = start;
 		selectIndex = -1;
-		if(onChange != null) onChange(lastText, text);
-		if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
+		if (lastText != text) notifyChange(lastText);
+	}
+
+	inline function notifyChange(previousText:String):Void
+	{
+		if (previousText == text) return;
+		if (onChange != null) onChange(previousText, text);
+		if (broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
 	}
 
 	override public function destroy()
 	{
+		if (focusOn == this) focusOn = null;
+		if (FlxG.stage != null) FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
 		_boundaries = null;
-		if(focusOn == this) focusOn = null;
-		FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
 		super.destroy();
 	}
 
 	function set_caretIndex(v:Int)
 	{
+		var length:Int = text == null ? 0 : text.length;
+		v = Std.int(Math.max(0, Math.min(length, v)));
 		caretIndex = v;
-		updateCaret();
 		return v;
 	}
 
 	override public function setGraphicSize(width:Float = 0, height:Float = 0)
 	{
 		super.setGraphicSize(width, height);
-		bg.setGraphicSize(width, height);
-		behindText.setGraphicSize(width - 2, height - 2);
+		if (bg != null && bg.exists) bg.setGraphicSize(Math.max(1, width), Math.max(1, height));
+		if (behindText != null && behindText.exists) behindText.setGraphicSize(Math.max(1, width - 2), Math.max(1, height - 2));
 		if(textObj != null && textObj.exists)
 		{
 			textObj.scale.x = 1;
@@ -568,8 +568,8 @@ class PsychUIInputText extends FlxSpriteGroup
 	override public function updateHitbox()
 	{
 		super.updateHitbox();
-		bg.updateHitbox();
-		behindText.updateHitbox();
+		if (bg != null && bg.exists) bg.updateHitbox();
+		if (behindText != null && behindText.exists) behindText.updateHitbox();
 		if(textObj != null && textObj.exists)
 		{
 			textObj.updateHitbox();
@@ -579,21 +579,25 @@ class PsychUIInputText extends FlxSpriteGroup
 
 	function set_fieldWidth(v:Int)
 	{
-		textObj.fieldWidth = Math.max(1, v - 2);
-		textObj.textField.selectable = false;
-		textObj.textField.wordWrap = false;
-		textObj.textField.multiline = false;
+		v = Std.int(Math.max(1, v));
+		if (textObj != null && textObj.exists)
+		{
+			textObj.fieldWidth = Math.max(1, v - 2);
+			textObj.textField.selectable = false;
+			textObj.textField.wordWrap = false;
+			textObj.textField.multiline = false;
+		}
 		return (fieldWidth = v);
 	}
 
 	function set_maxLength(v:Int)
 	{
-		var lastText = text;
 		v = Std.int(Math.max(0, v));
-		if(v > 0 && text.length > v) text = text.substr(0, v);
-		if(onChange != null) onChange(lastText, text);
-		if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
-		return (maxLength = v);
+		var lastText:String = text;
+		maxLength = v;
+		if (v > 0 && text != null && text.length > v) text = text.substr(0, v);
+		if (text != lastText) notifyChange(lastText);
+		return v;
 	}
 
 	function set_passwordMask(v:Bool)
@@ -606,29 +610,29 @@ class PsychUIInputText extends FlxSpriteGroup
 	var _boundaries:Array<Float> = [];
 	function set_text(v:String)
 	{
-		for (i in 0..._boundaries.length) _boundaries.pop();
+		if (v == null) v = '';
 		v = filter(v);
+		if (maxLength > 0 && v.length > maxLength) v = v.substr(0, maxLength);
+		if (_boundaries == null) _boundaries = [];
+		_boundaries.resize(0);
 
-		textObj.text = '';
-		if(v != null && v.length > 0)
+		if (textObj != null && textObj.exists)
 		{
-			if(v.length > 1)
+			textObj.text = '';
+			if (v.length > 0)
 			{
 				for (i in 0...v.length)
 				{
-					var toPrint:String = v.substr(i, 1);
-					if(toPrint == '\n') toPrint = ' ';
-					textObj.textField.appendText(!passwordMask ? toPrint : '*');
+					var toPrint:String = v.charAt(i);
+					if (toPrint == '\n') toPrint = ' ';
+					textObj.textField.appendText(passwordMask ? '*' : toPrint);
 					_boundaries.push(textObj.textField.textWidth);
 				}
 			}
-			else
-			{
-				textObj.text = !passwordMask ? v : '*';
-				_boundaries.push(textObj.textField.textWidth);
-			}
 		}
 		text = v;
+		caretIndex = Std.int(Math.min(caretIndex < 0 ? 0 : caretIndex, v.length));
+		if (selectIndex > v.length) selectIndex = -1;
 		updateCaret();
 		return v;
 	}
@@ -653,27 +657,29 @@ class PsychUIInputText extends FlxSpriteGroup
 	public var broadcastInputTextEvent:Bool = true;
 	function _typeLetter(charCode:Int)
 	{
-		if(charCode < 1) return;
-		
-		if(selectIndex > -1 && selectIndex != caretIndex)
-			deleteSelection();
-
-		var letter:String = String.fromCharCode(charCode);
-		letter = filter(letter);
-		if(letter.length > 0 && (maxLength == 0 || (text.length + letter.length) <= maxLength))
+		if (charCode < 1 || text == null) return;
+		caretIndex = caretIndex;
+		var start:Int = caretIndex;
+		var end:Int = caretIndex;
+		if (selectIndex >= 0 && selectIndex != caretIndex)
 		{
-			var lastText = text;
-			//trace('Drawing character: $letter');
-			if(!inInsertMode)
-				text = text.substring(0, caretIndex) + letter + text.substring(caretIndex);
-			else
-				text = text.substring(0, caretIndex) + letter + text.substring(caretIndex+1);
-
-			caretIndex += letter.length;
-			if(onChange != null) onChange(lastText, text);
-			if(broadcastInputTextEvent) PsychUIEventHandler.event(CHANGE_EVENT, this);
+			start = Std.int(Math.min(selectIndex, caretIndex));
+			end = Std.int(Math.max(selectIndex, caretIndex));
 		}
+		var letter:String = filter(String.fromCharCode(charCode));
+		if (letter.length == 0) return;
+		var lastText:String = text;
+		var baseLength:Int = text.length - (end - start);
+		if (maxLength > 0)
+			letter = letter.substr(0, Std.int(Math.max(0, maxLength - baseLength)));
+		if (letter.length == 0 && start == end) return;
+		if (inInsertMode && start == end && start < text.length && letter.length > 0)
+			end = Std.int(Math.min(text.length, start + letter.length));
+		text = text.substring(0, start) + letter + text.substring(end);
+		caretIndex = start + letter.length;
+		selectIndex = -1;
 		_caretTime = 0;
+		if (lastText != text) notifyChange(lastText);
 	}
 
 	// from FlxInputText
@@ -694,45 +700,29 @@ class PsychUIInputText extends FlxSpriteGroup
 	function set_customFilterPattern(cfp:EReg)
 	{
 		customFilterPattern = cfp;
-		filterMode = CUSTOM_FILTER;
+		filterMode = cfp == null ? NO_FILTER : CUSTOM_FILTER;
+		text = text;
 		return customFilterPattern;
 	}
 	
-	private function filter(text:String):String
+	private function filter(value:String):String
 	{
-		switch(forceCase)
-		{
-			case UPPER_CASE:
-				text = text.toUpperCase();
-			case LOWER_CASE:
-				text = text.toLowerCase();
-			default:
-		}
-		if (forceCase == UPPER_CASE)
-			text = text.toUpperCase();
-		else if (forceCase == LOWER_CASE)
-			text = text.toLowerCase();
+		if (value == null) value = '';
+		if (forceCase == UPPER_CASE) value = value.toUpperCase();
+		else if (forceCase == LOWER_CASE) value = value.toLowerCase();
 
-		if (filterMode != NO_FILTER)
+		if (filterMode == NO_FILTER) return value;
+		var pattern:EReg = null;
+		switch (filterMode)
 		{
-			var pattern:EReg;
-			switch (filterMode)
-			{
-				case ONLY_ALPHA:
-					pattern = ~/[^a-zA-Z]*/g;
-				case ONLY_NUMERIC:
-					pattern = ~/[^0-9]*/g;
-				case ONLY_ALPHANUMERIC:
-					pattern = ~/[^a-zA-Z0-9]*/g;
-				case ONLY_HEXADECIMAL:
-					pattern = ~/[^a-fA-F0-9]*/g;
-				case CUSTOM_FILTER:
-					pattern = customFilterPattern;
-				default:
-					throw new flash.errors.Error("FlxInputText: Unknown filterMode (" + filterMode + ")");
-			}
-			text = pattern.replace(text, "");
+			case ONLY_ALPHA: pattern = ~/[^a-zA-Z]/g;
+			case ONLY_NUMERIC: pattern = ~/[^0-9]/g;
+			case ONLY_ALPHANUMERIC: pattern = ~/[^a-zA-Z0-9]/g;
+			case ONLY_HEXADECIMAL: pattern = ~/[^a-fA-F0-9]/g;
+			case CUSTOM_FILTER: pattern = customFilterPattern;
+			default: return value;
 		}
-		return text;
+		return pattern == null ? value : pattern.replace(value, '');
 	}
+
 }
