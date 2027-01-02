@@ -1,4 +1,4 @@
 @echo off
-p4 files > C:\_zen_previous_good.txt
+p4 files > C:\thr_previous_good.txt
 echo Saved.
 pause
