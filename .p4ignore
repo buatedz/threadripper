@@ -1,0 +1,18 @@
+# mirror of .gitignore for perforce tooling
+APIStuff.hx
+setup-libraries.bat
+versionBump.bat
+release.bat
+export/*
+.vscode/*
+.haxelib/
+.github/
+*.code-workspace
+vs_Community.exe
+.history
+.ionide
+*.DS_Store
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
