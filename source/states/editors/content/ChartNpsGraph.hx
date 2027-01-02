@@ -311,8 +311,8 @@ class ChartNpsGraph extends FlxGroup
 
 	function mouseColumn():Int
 	{
-		var mx:Float = FlxG.mouse.screenX - plot.x;
-		if(mx < 0 || mx >= plotW || FlxG.mouse.screenY < plot.y - 4 || FlxG.mouse.screenY > plot.y + plotH + 14) return -1;
+		var mx:Float = FlxG.mouse.viewX - plot.x;
+		if(mx < 0 || mx >= plotW || FlxG.mouse.viewY < plot.y - 4 || FlxG.mouse.viewY > plot.y + plotH + 14) return -1;
 		return Std.int(mx);
 	}
 
@@ -327,7 +327,7 @@ class ChartNpsGraph extends FlxGroup
 
 		if(dragging && onSeek != null)
 		{
-			var x:Float = FlxMath.bound(FlxG.mouse.screenX - plot.x, 0, plotW - 1);
+			var x:Float = FlxMath.bound(FlxG.mouse.viewX - plot.x, 0, plotW - 1);
 			onSeek(x / plotW * graphLength);
 		}
 	}
