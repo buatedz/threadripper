@@ -1346,10 +1346,12 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				else if(FlxG.mouse.x >= gridBg.x && FlxG.mouse.x < gridBg.x + gridBg.width)
 				{
 					liveCur();
+					// chartingstate porn aka fix to #19
+					var cellTop:Float = (spamOn && !FlxG.keys.pressed.SHIFT && !holdingAlt) ? dummyArrow.y - 0.01 : Math.NEGATIVE_INFINITY;
 					var closeNotes:Array<MetaNote> = curRenderedNotes.members.filter(function(note:MetaNote)
 					{
 						var chartY:Float = FlxG.mouse.y - note.chartY;
-						return ((note.isEvent && noteData < 0) || (!note.isEvent && note.songData[1] == noteData)) && chartY >= 0 && chartY < GRID_SIZE;
+						return ((note.isEvent && noteData < 0) || (!note.isEvent && note.songData[1] == noteData)) && chartY >= 0 && chartY < GRID_SIZE && (note.isEvent || note.chartY >= cellTop);
 					});
 					closeNotes.sort(function(a:MetaNote, b:MetaNote) return Math.abs(a.strumTime - FlxG.mouse.y) < Math.abs(b.strumTime - FlxG.mouse.y) ? 1 : -1);
 
@@ -4287,7 +4289,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		put(check);
 
 		label(10, top + 40, 'Count');
-		spamCountStepper = stepper(75, top + 38, 1, 1, 1, 999999, 4, 70);
+		spamCountStepper = stepper(75, top + 38, 1, 1, 0, 999999, 4, 70);
 		double(spamCountStepper, 160, top + 37);
 		label(10, top + 64, 'Multiplier');
 		spamMultStepper = stepper(75, top + 62, 1, 1, 0.001, 999999, 4, 70);
