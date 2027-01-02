@@ -5,6 +5,7 @@ APIStuff.hx
 setup-libraries.bat
 versionBump.bat
 release.bat
+tools/
 ### VS Code
 export/*
 .vscode/*
