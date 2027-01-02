@@ -27,10 +27,10 @@ class MainMenuState extends MusicBeatState
     var rightItem:FlxSprite;
 
     // Centered/Text options
-    var optionShit:Array<String> = ['story_mode', 'freeplay', #if MODS_ALLOWED 'mods', #end 'credits'];
+    var optionShit:Array<String> = ['story_mode', 'freeplay', 'options', #if MODS_ALLOWED 'mods', #end 'credits'];
 
     var leftOption:String = null;
-    var rightOption:String = 'options';
+    var rightOption:String = 'null';
 
     var magenta:FlxSprite;
     var camFollow:FlxObject;
@@ -74,17 +74,21 @@ class MainMenuState extends MusicBeatState
         magenta.visible = false;
         magenta.color = 0xFFfd719b;
         add( magenta );
+                                    
+        // left aligned menu :D
+        menuItems = new FlxTypedGroup<FlxSprite>();
+        add(menuItems);
 
-        menuItems = new FlxTypedGroup<FlxSprite>( );
-        add( menuItems );
+        var spacing:Float = 130;
+        var startY:Float = (FlxG.height - (optionShit.length * spacing)) / 2;
 
         for (num => option in optionShit)
         {
-            var item:FlxSprite = createMenuItem( option, 0, (num * 140) + 90 );
-            item.y += (4 - optionShit.length) * 70; // Offsets for when you have anything other than 4 items
-            item.screenCenter( X );
+            var item:FlxSprite = createMenuItem(option, 0, startY + (num * spacing));
+            item.x = FlxG.width - item.width - 60;
         }
-
+        // yea
+                                    
         if( leftOption != null )
             leftItem = createMenuItem( leftOption, 60, 490 );
         if( rightOption != null )
