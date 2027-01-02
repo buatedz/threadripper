@@ -3,6 +3,7 @@ APIStuff.hx
 setup-libraries.bat
 versionBump.bat
 release.bat
+.git/
 export/*
 .vscode/*
 .haxelib/
