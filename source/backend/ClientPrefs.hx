@@ -178,8 +178,9 @@ class ClientPrefs {
 
 	public static function loadDefaultKeys()
 	{
-		defaultKeys = keyBinds.copy();
-		defaultButtons = gamepadBinds.copy();
+		ExtraKeys.addDefaultBinds();
+		defaultKeys = [for (key => binds in keyBinds) key => binds.copy()];
+		defaultButtons = [for (key => binds in gamepadBinds) key => binds.copy()];
 	}
 
 	public static function saveSettings() {

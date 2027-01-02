@@ -15,6 +15,9 @@ class StrumNote extends FlxSprite
     public var downScroll:Bool = false;
     public var sustainReduce:Bool = true;
 
+    // where the middle of the arrow is
+    public var half:Float = Note.swagWidth / 2;
+
     private var player:Int;
 
     public var texture( default, set ):String = null;
@@ -49,7 +52,7 @@ class StrumNote extends FlxSprite
         if( PlayState.isPixelStage )
             arr = ClientPrefs.data.arrowRGBPixel[leData];
 
-        if( leData <= arr.length )
+        if( arr != null && leData <= arr.length )
         {
             @:bypassAccessor
             {
@@ -173,6 +176,26 @@ class StrumNote extends FlxSprite
         {
             playAnim( lastAnim, true );
         }
+    }
+
+    public function useExtraKeys( keys:Int )
+    {
+        if( keys == 4 )
+            return;
+
+        var name:String = ExtraKeys.note( keys, noteData );
+        useRGBShader = false;
+        frames = Paths.getSparrowAtlas( ExtraKeys.SKIN );
+        animation.addByPrefix( 'static', ExtraKeys.strum( keys, noteData ) + ' static' );
+        animation.addByPrefix( 'pressed', name + ' press', 24, false );
+        animation.addByPrefix( 'confirm', name + ' confirm', 24, false );
+
+        scale.set( ExtraKeys.scale( keys ), ExtraKeys.scale( keys ) );
+        half = 78 * scale.x;
+        rgbShader.enabled = false;
+        animation.play( 'static' );
+        updateHitbox( );
+        playAnim( 'static' );
     }
 
     public function playerPosition( )

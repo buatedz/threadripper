@@ -83,6 +83,7 @@ class MetaNote extends FlxBasic
 	function makeSprite():FlxSprite
 	{
 		var n:Note = new Note(strumTime, noteData, null, false, true);
+		n.useExtraKeys(ChartingState.GRID_COLUMNS_PER_PLAYER);
 		n.mustPress = mustPress;
 		n.gfNote = gfNote;
 		n.noteType = noteType;

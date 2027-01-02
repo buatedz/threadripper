@@ -370,6 +370,7 @@ class EditorNoteDraw extends FlxBasic
 		if(s == null)
 		{
 			s = new Note(0, data, null, false, true);
+			s.useExtraKeys(ChartingState.GRID_COLUMNS_PER_PLAYER);
 			s.noteType = type;
 			MetaNote.fit(s);
 			s.scrollFactor.x = 0;

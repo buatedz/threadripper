@@ -78,6 +78,7 @@ class NotePack implements NoteSink
 		odds = [];
 
 		var swag:SwagSong = Song.fromObject(root, name);
+		setCols(ExtraKeys.count(swag));
 		if(legacy && !swapped) convertLegacy(swag.notes);
 		swapped = false;
 		if(swag.notes != null)
@@ -105,7 +106,7 @@ class NotePack implements NoteSink
 			{
 				var d:Int = ps.d[i];
 				var lane:Int = d & 0xFF;
-				var to:Int = (lane % 4) + ((lane < 4 ? must : !must) ? 0 : 4);
+				var to:Int = (lane % cols) + ((lane < cols ? must : !must) ? 0 : cols);
 				if(to == lane) continue;
 				ps.d[i] = (d & ~0xFF) | to;
 				// just move the counts over, recount() walking 39m notes again was a whole extra load lol
@@ -346,6 +347,32 @@ class NotePack implements NoteSink
 		if(v == cols) return;
 		cols = v;
 		recount();
+	}
+
+	// same notes on a different key count, lanes that dont exist anymore lose their notes
+	public function withKeys(keys:Int):NotePack
+	{
+		var p:NotePack = new NotePack(keys);
+		for (s => ps in secs)
+		{
+			if(ps == null) continue;
+			for (i in 0...ps.t.length)
+			{
+				var d:Int = ps.dAt(i);
+				var lane:Int = d & 0xFF;
+				if(lane % cols >= keys) continue;
+				p.put(s, ps.at(i), lane < cols ? lane : lane % cols + keys, ps.lAt(i), typeOf(d));
+			}
+		}
+		for (o in odds)
+		{
+			var lane:Int = Std.int(o.data[1]);
+			if(lane % cols >= keys) continue;
+			if(lane >= cols) o.data[1] = lane % cols + keys;
+			p.odds.push(o);
+		}
+		p.finish();
+		return p;
 	}
 
 	public function finish()
@@ -601,7 +628,7 @@ class NotePack implements NoteSink
 					continue;
 				}
 				var lane:Int = d & 0xFF;
-				b.add(ps.at(i), b.laneOf(lane, lane % 8 < 4), ps.lAt(i));
+				b.add(ps.at(i), b.laneOf(lane, lane % (cols * 2) < cols), ps.lAt(i));
 			}
 		}
 		for (o in odds)
@@ -616,7 +643,7 @@ class NotePack implements NoteSink
 			var lane:Int = Std.int(n[1]);
 			if(lane < 0) continue;
 			var len:Float = n[2] != null ? n[2] : 0;
-			b.add(n[0], b.laneOf(lane, lane % 8 < 4), Math.isNaN(len) ? 0 : len);
+			b.add(n[0], b.laneOf(lane, lane % (cols * 2) < cols), Math.isNaN(len) ? 0 : len);
 		}
 	}
 

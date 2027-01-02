@@ -249,6 +249,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 		#end
 		if(Difficulty.list.length < 1) Difficulty.resetList();
+		GRID_COLUMNS_PER_PLAYER = ExtraKeys.count(PlayState.SONG);
+		// smaller squares so all the lanes fit
+		GRID_SIZE = Std.int(FlxMath.bound(700 / (GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS + 1), 20, 40));
 		_keysPressedBuffer.resize(keysArray.length);
 		EditorFont.apply();
 
@@ -342,6 +345,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		for (i in 0...Std.int(GRID_PLAYERS * GRID_COLUMNS_PER_PLAYER))
 		{
 			var note:StrumNote = new StrumNote(startX + (GRID_SIZE * i), startY, i % GRID_COLUMNS_PER_PLAYER, 0);
+			note.useExtraKeys(GRID_COLUMNS_PER_PLAYER);
 			note.scrollFactor.set();
 			note.playAnim('static');
 			note.alpha = 0.4;
@@ -681,8 +685,30 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		loadChart(song);
 	}
 
+	// the grid only gets made once, so a different key count needs a fresh editor
+	function restartEditor(goToStart:Bool)
+	{
+		keptPack = pack;
+		keptSong = PlayState.SONG;
+		MusicBeatState.switchState(new ChartingState(goToStart));
+	}
+
+	function changeKeyCount(keys:Int)
+	{
+		updateChartData();
+		checkInAll();
+		pack = pack.withKeys(keys);
+		PlayState.SONG.keyCount = keys;
+		restartEditor(false);
+	}
+
 	function prepareReload()
 	{
+		if(ExtraKeys.count(PlayState.SONG) != GRID_COLUMNS_PER_PLAYER)
+		{
+			restartEditor(true);
+			return;
+		}
 		updateJsonData();
 		loadMusic();
 		reloadNotes();
@@ -820,7 +846,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					liveCur();
 					for (num => press in _keysPressedBuffer)
 					{
-						if(!press) continue;
+						if(!press || num >= GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS) continue;
 
 						// Try to find a note to delete first
 						var didDelete:Bool = false;
@@ -4906,6 +4932,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			Conductor.offset = audioOffsetStepper.value;
 			updateWaveform();
 		};
+
+		var keysStepper:PsychUINumericStepper = new PsychUINumericStepper(objX + 90, objY - 35, 1, GRID_COLUMNS_PER_PLAYER, 1, ExtraKeys.MAX_KEYS, 0);
+		var keysButton:PsychUIButton = new PsychUIButton(objX + 190, objY - 37, 'Set Key Count', function()
+		{
+			var keys:Int = Std.int(keysStepper.value);
+			if(keys == GRID_COLUMNS_PER_PLAYER) return;
+
+			if(keys < GRID_COLUMNS_PER_PLAYER) openSubState(new Prompt('Notes past lane $keys will be deleted.\n\nProceed?', function() changeKeyCount(keys)));
+			else changeKeyCount(keys);
+		}, 90);
+		tab_group.add(keysStepper);
+		tab_group.add(keysButton);
 
 		tab_group.add(new FlxText(songNameInputText.x, songNameInputText.y - 15, 80, 'Song Name:'));
 		tab_group.add(songNameInputText);

@@ -448,6 +448,35 @@ class Note extends FlxSprite
 		updateHitbox();
 	}
 
+	// call this right after making the note
+	public function useExtraKeys(keys:Int)
+	{
+		if(keys == 4) return;
+
+		var name:String = ExtraKeys.note(keys, noteData);
+		var col:String = colArray[noteData % colArray.length]; // the rest of the code plays anims by color, so keep those names
+		var size:Float = ExtraKeys.scale(keys);
+		rgbShader.enabled = false;
+		frames = Paths.getSparrowAtlas(ExtraKeys.SKIN);
+
+		if(isSustainNote)
+		{
+			animation.addByPrefix(col + 'holdend', name + ' hold end', 24, true);
+			animation.addByPrefix(col + 'hold', name + ' hold0', 24, true);
+			animation.play(col + 'holdend');
+			scale.set(size, 0.7);
+			updateHitbox();
+			offsetX = 78 * size - width / 2;
+		}
+		else
+		{
+			animation.addByPrefix(col + 'Scroll', name + '0');
+			animation.play(col + 'Scroll');
+			scale.set(size, size);
+			updateHitbox();
+		}
+	}
+
 	function loadPixelNoteAnims() {
 		if (colArray[noteData] == null)
 			return;
@@ -535,14 +564,14 @@ class Note extends FlxSprite
 				{
 					y -= PlayState.daPixelZoom * 9.5;
 				}
-				y -= (frameHeight * scale.y) - (Note.swagWidth / 2);
+				y -= (frameHeight * scale.y) - myStrum.half;
 			}
 		}
 	}
 
 	public function clipToStrumNote(myStrum:StrumNote)
 	{
-		var center:Float = myStrum.y + offsetY + Note.swagWidth / 2;
+		var center:Float = myStrum.y + offsetY + myStrum.half;
 		if((mustPress || !ignoreNote) && (wasGoodHit || (prevNote.wasGoodHit && !canBeHit)))
 		{
 			var swagRect:FlxRect = clipRect;

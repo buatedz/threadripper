@@ -114,7 +114,8 @@ class ChartLoader
 			var r:JsonChart.ChartResult = null;
 			try {
 				r = read(paths[i]);
-				fourKeys(r.meta.keys, null);
+				checkKeys(r.meta.keys, null);
+				if(meta != null && r.meta.keys != meta.keys) throw 'its ${r.meta.keys}k but the first one is ${meta.keys}k';
 			} catch(e:Dynamic) {
 				// one busted chart shouldnt kill the whole song
 				if (i == 0) throw e;
@@ -140,9 +141,9 @@ class ChartLoader
 		return {meta: meta, builder: builder};
 	}
 
-	static function fourKeys(keys:Int, e:CacheEntry):CacheEntry
+	static function checkKeys(keys:Int, e:CacheEntry):CacheEntry
 	{
-		if(keys != 4) throw '$keys key chart, only 4k works for now';
+		if(keys > ExtraKeys.MAX_KEYS) throw '$keys key chart, it only goes up to ${ExtraKeys.MAX_KEYS}k';
 		return e;
 	}
 
@@ -155,8 +156,9 @@ class ChartLoader
 		meta.song = song.song != null ? Std.string(song.song) : '';
 		meta.bpm = song.bpm != null ? song.bpm : 100;
 		meta.speed = song.speed != null ? song.speed : 1;
-		meta.keys = 4;
-		var b:NoteBuilder = new NoteBuilder(4);
+		var keys:Int = ExtraKeys.count(song);
+		meta.keys = keys;
+		var b:NoteBuilder = new NoteBuilder(keys);
 		var secs:Array<Dynamic> = song.notes;
 		for(i in 0...secs.length) {
 			var list:Array<Dynamic> = stash != null && i < stash.length ? stash[i] : secs[i].sectionNotes;
@@ -169,7 +171,7 @@ class ChartLoader
 				}
 				var lane:Int = Std.int(n[1]);
 				var len:Float = n[2] != null ? n[2] : 0;
-				b.add(n[0], b.laneOf(lane, lane % 8 < 4), Math.isNaN(len) ? 0 : len);
+				b.add(n[0], b.laneOf(lane, lane % (keys * 2) < keys), Math.isNaN(len) ? 0 : len);
 			}
 		}
 		if(more != null) more(b);
@@ -189,12 +191,12 @@ class ChartLoader
 		var hit:CacheEntry = cache.find(key, stamp);
 		if (hit != null) {
 			setCount(hit.meta.notes);
-			return fourKeys(hit.keys, hit);
+			return checkKeys(hit.keys, hit);
 		}
 		setCount(0);
 		layered = paths.length > 1;
 		var r = paths.length == 1 ? read(paths[0]) : readLayered(paths);
-		fourKeys(r.meta.keys, null);
+		checkKeys(r.meta.keys, null);
 		setCount(r.meta.notes);
 		status = 'making cache';
 		var e:CacheEntry = cache.store(key, stamp, r.meta, r.builder, threads);

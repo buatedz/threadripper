@@ -127,24 +127,29 @@ class NoteSkin
 	public function new(keys:Int, splashes:Bool)
 	{
 		this.keys = keys;
-		scale = Lanes.scale(keys);
+		if(keys != 4) {
+			loadExtraKeys(splashes);
+			pack();
+			return;
+		}
+
+		scale = 0.7;
 		var fallback:Sparrow = Sparrow.load(objects.Note.defaultNoteSkin);
 		var picked:Sparrow = Sparrow.load(objects.Note.defaultNoteSkin + objects.Note.getNoteSkinPostfix());
 		var skin:Sparrow = picked != null ? picked : fallback;
 
 		for (l in 0...keys) {
-			var shape:Int = Lanes.shape(keys, l);
-			var own:Bool = skin.frames(Lanes.STRUM_ANIMS[shape]).length > 0;
+			var own:Bool = skin.frames(Lanes.STRUM_ANIMS[l]).length > 0;
 			var src:Sparrow = own || fallback == null ? skin : fallback;
 			var pal:Array<Int> = colors(l);
-			strum.push(first(src, Lanes.STRUM_ANIMS[shape], null, 1));
-			confirm.push(all(src, Lanes.PRESS_ANIMS[shape] + ' confirm', pal, 1));
-			press.push(all(src, Lanes.PRESS_ANIMS[shape] + ' press', pal, 1));
-			var na:String = Lanes.NOTE_ANIMS[shape];
+			strum.push(first(src, Lanes.STRUM_ANIMS[l], null, 1));
+			confirm.push(all(src, Lanes.PRESS_ANIMS[l] + ' confirm', pal, 1));
+			press.push(all(src, Lanes.PRESS_ANIMS[l] + ' press', pal, 1));
+			var na:String = Lanes.NOTE_ANIMS[l];
 			note.push(first(src, na + '0', pal, 1, na));
 			holdPiece.push(first(src, na + ' hold piece', pal, 0.6));
 			var end:Int = first(src, na + ' hold end', pal, 0.6);
-			if(end < 0 && shape == Lanes.LEFT) end = first(src, 'pruple end hold', pal, 0.6);
+			if(end < 0 && l == 0) end = first(src, 'pruple end hold', pal, 0.6);
 			holdEnd.push(end);
 		}
 
@@ -152,11 +157,39 @@ class NoteSkin
 		pack();
 	}
 
-	function colors(l:Int):Array<Int>
+	// these are already colored in the png
+	function loadExtraKeys(splashes:Bool):Void
 	{
-		if(keys == 4) return [for(c in ClientPrefs.data.arrowRGB[l]) (c:Int)];
-		return Lanes.RGB[Lanes.color(keys, l) % Lanes.RGB.length];
+		scale = ExtraKeys.scale(keys);
+		var skin:Sparrow = Sparrow.load(ExtraKeys.SKIN);
+		if(skin == null) throw 'cant find images/${ExtraKeys.SKIN}';
+		var splashSkin:Sparrow = splashes ? Sparrow.load(ExtraKeys.SPLASHES) : null;
+		var splashScale:Float = 157 * scale * 2.5 / 188;
+
+		for (l in 0...keys) {
+			var name:String = ExtraKeys.note(keys, l);
+			strum.push(first(skin, ExtraKeys.strum(keys, l) + ' static', null, 1));
+			confirm.push(all(skin, name + ' confirm', null, 1));
+			press.push(all(skin, name + ' press', null, 1));
+			note.push(first(skin, name + '0', null, 1));
+			holdPiece.push(first(skin, name + ' hold', null, 0.6));
+			holdEnd.push(first(skin, name + ' hold end', null, 0.6));
+
+			if(splashSkin == null) continue;
+			var frames:Array<SubTex> = splashSkin.frames('note splash ' + name + '0');
+			if(frames.length == 0) {
+				splash.push([]);
+				splashOff.push([]);
+				continue;
+			}
+			splash.push([[for(f in frames) add(splashSkin, f, null, splashScale, ClientPrefs.data.splashAlpha)]]);
+			// right in the middle of the arrow
+			splashOff.push([[78 * scale - frames[0].fw * splashScale / 2, 56 - frames[0].fh * splashScale / 2]]);
+		}
 	}
+
+	function colors(l:Int):Array<Int>
+		return [for(c in ClientPrefs.data.arrowRGB[l]) (c:Int)];
 
 	function loadSplashes():Void
 	{
@@ -188,12 +221,10 @@ class NoteSkin
 		}
 
 		for (l in 0...keys) {
-			var shape:Int = Lanes.shape(keys, l);
-			var dir:Int = shape < 4 ? shape : Lanes.UP;
 			var pal:Array<Int> = rgb ? colors(l) : null;
 			var out:Array<Array<Int>> = [];
 			var where:Array<Array<Float>> = [];
-			for (a in byDir[dir]) {
+			for (a in byDir[l]) {
 				var frames:Array<SubTex> = sp.frames(a.prefix);
 				if(frames.length == 0) continue;
 				out.push([for(f in frames) add(sp, f, pal, mult, alpha)]);

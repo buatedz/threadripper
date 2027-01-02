@@ -164,6 +164,7 @@ haxelib run lime test cpp -final -64
 ## credits
 
 - **ShadowMario** and the whole **Psych Engine** team, this is all built on top of their engine so go show them some love
+- **Leather128** and **Leather Engine**, the extra keys noteskin, splashes and layouts are theirs: https://github.com/Leather128/LeatherEngine (GPL-3.0)
 - lzma sdk by igor pavlov and zstd by facebook, both bundled in `source/notefield/native`
 - me (bu) for everything else
 

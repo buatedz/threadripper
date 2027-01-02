@@ -15,8 +15,6 @@ import backend.Song;
 // no Note objects in here, they were too slow lmao
 class Playfield
 {
-	static var SINGS:Array<String> = ['singLEFT', 'singDOWN', 'singUP', 'singRIGHT'];
-
 	public static var cache:BinCache;
 
 	// unsaved editor charts play straight from memory
@@ -147,7 +145,7 @@ class Playfield
 		var splashes:Bool = ClientPrefs.data.splashAlpha > 0;
 		var keys:Int = store.keys;
 		layer = new NoteLayer(store, new NoteSkin(keys, splashes));
-		for (side in 0...2) for(k in 0...keys) layer.strumX.push(Lanes.strumX(keys, k, side, middle));
+		for (side in 0...2) for(k in 0...keys) layer.strumX.push(keys == 4 ? Lanes.strumX(k, side, middle) : ExtraKeys.strumX(keys, k, side, middle));
 		layer.downscroll = down;
 		layer.strumY = down ? FlxG.height - 150 : 50;
 		layer.farY = down ? 0 : FlxG.height;
@@ -302,7 +300,7 @@ class Playfield
 
 		var ch:Character = game.boyfriend;
 		if(ch != null) {
-			ch.playAnim(SINGS[k % 4], true);
+			ch.playAnim(ExtraKeys.sing(store.keys, k), true);
 			ch.holdTimer = 0;
 		}
 		game.callOnLuas('goodNoteHit', [-1, k, '', false]);
@@ -328,7 +326,7 @@ class Playfield
 
 		var ch:Character = game.boyfriend;
 		if(ch != null && ch.hasMissAnimations) {
-			ch.playAnim(SINGS[k % 4] + 'miss', true);
+			ch.playAnim(ExtraKeys.sing(store.keys, k) + 'miss', true);
 			if(last > 5 && game.gf != null && game.gf.hasAnimation('sad')) {
 				game.gf.playAnim('sad');
 				game.gf.specialAnim = true;
@@ -352,7 +350,7 @@ class Playfield
 			var ch:Character = l < keys ? game.dad : game.boyfriend;
 			if(ch == null) continue;
 			if (fresh) {
-				ch.playAnim(SINGS[(l % keys) % 4], true);
+				ch.playAnim(ExtraKeys.sing(keys, l % keys), true);
 				game.callOnLuas(l < keys ? 'opponentNoteHit' : 'goodNoteHit', [-1, l % keys, '', false]);
 				game.codenameHit(null, l % keys, l >= keys, l < keys);
 			}

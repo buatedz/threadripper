@@ -123,6 +123,7 @@ class JsonChart
 		meta.speed = num(Reflect.field(song, 'speed'), 1);
 		var keys:Int = Std.int(num(Reflect.field(song, 'keyCount'), 4));
 		if (keys < 1 || keys > 32) keys = 4;
+		if (Std.int(num(Reflect.field(song, 'playerKeyCount'), keys)) != keys) throw 'both sides need the same key count';
 		meta.keys = keys;
 		var format:String = str(Reflect.field(song, 'format'), '');
 		var v1:Bool = StringTools.startsWith(format, 'psych_v1');

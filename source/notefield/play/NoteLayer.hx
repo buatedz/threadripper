@@ -161,12 +161,15 @@ class NoteLayer extends FlxBasic
 
 	inline function centreX(l:Int):Float
 	{
-		var k:Int = l % store.keys;
-		return strumX[l] + skin.tileW[skin.strum[k]] / 2;
+		if(store.keys != 4) return strumX[l] + 78 * skin.scale;
+		return strumX[l] + skin.tileW[skin.strum[l % 4]] / 2;
 	}
 
 	inline function centreY(l:Int):Float
-		return strumY + skin.tileH[skin.strum[l % store.keys]] / 2;
+	{
+		if(store.keys != 4) return strumY + 56;
+		return strumY + skin.tileH[skin.strum[l % 4]] / 2;
+	}
 
 	function drawStrum(l:Int, t:Float):Void
 	{

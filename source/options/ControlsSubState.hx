@@ -15,13 +15,13 @@ class ControlsSubState extends MusicBeatSubstate
 	var curSelected:Int = 0;
 	var curAlt:Bool = false;
 
+	// which key count the note binds are for, Q and E change it
+	static var keyCount:Int = 4;
+
+	var options:Array<Dynamic>;
+
 	//Show on gamepad - Display name - Save file key - Rebind display name
-	var options:Array<Dynamic> = [
-		[true, 'NOTES'],
-		[true, 'Left', 'note_left', 'Note Left'],
-		[true, 'Down', 'note_down', 'Note Down'],
-		[true, 'Up', 'note_up', 'Note Up'],
-		[true, 'Right', 'note_right', 'Note Right'],
+	var otherOptions:Array<Dynamic> = [
 		[true],
 		[true, 'UI'],
 		[true, 'Left', 'ui_left', 'UI Left'],
@@ -68,9 +68,9 @@ class ControlsSubState extends MusicBeatSubstate
 		DiscordClient.changePresence("Controls Menu", null);
 		#end
 
-		options.push([true]);
-		options.push([true]);
-		options.push([true, defaultKey]);
+		otherOptions.push([true]);
+		otherOptions.push([true]);
+		otherOptions.push([true, defaultKey]);
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.color = keyboardColor;
@@ -109,12 +109,41 @@ class ControlsSubState extends MusicBeatSubstate
 		text.setScale(0.4);
 		add(text);
 
+		var keysTip:FlxText = new FlxText(0, FlxG.height - 34, FlxG.width, 'Q / E - Change Key Count', 20);
+		keysTip.setFormat(Paths.font('jetbrains.ttf'), 20, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+		add(keysTip);
+
+		createTexts();
+	}
+
+	function noteOptions():Array<Dynamic>
+	{
+		if(keyCount == 4) return [
+			[true, 'NOTES'],
+			[true, 'Left', 'note_left', 'Note Left'],
+			[true, 'Down', 'note_down', 'Note Down'],
+			[true, 'Up', 'note_up', 'Note Up'],
+			[true, 'Right', 'note_right', 'Note Right']
+		];
+
+		var list:Array<Dynamic> = [[true, '${keyCount}K NOTES']];
+		for (i => bind in ExtraKeys.binds(keyCount))
+			list.push([true, 'Lane ${i + 1}', bind, '${keyCount}K Lane ${i + 1}']);
+		return list;
+	}
+
+	function changeKeys(change:Int)
+	{
+		keyCount = FlxMath.wrap(keyCount + change, 1, ExtraKeys.MAX_KEYS);
+		curSelected = 0;
+		curAlt = false;
 		createTexts();
 	}
 
 	var lastID:Int = 0;
 	function createTexts()
 	{
+		options = noteOptions().concat(otherOptions);
 		curOptions = [];
 		curOptionsValid = [];
 		grpDisplay.forEachAlive(function(text:Alphabet) text.destroy());
@@ -286,6 +315,8 @@ class ControlsSubState extends MusicBeatSubstate
 				return;
 			}
 			if(FlxG.keys.justPressed.CONTROL || FlxG.gamepads.anyJustPressed(LEFT_SHOULDER) || FlxG.gamepads.anyJustPressed(RIGHT_SHOULDER)) swapMode();
+			if(FlxG.keys.justPressed.Q) changeKeys(-1);
+			else if(FlxG.keys.justPressed.E) changeKeys(1);
 
 			if(FlxG.keys.justPressed.LEFT || FlxG.keys.justPressed.RIGHT || FlxG.gamepads.anyJustPressed(DPAD_LEFT) || FlxG.gamepads.anyJustPressed(DPAD_RIGHT) ||
 				FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_LEFT) || FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_RIGHT)) updateAlt(true);
@@ -334,6 +365,9 @@ class ControlsSubState extends MusicBeatSubstate
 		{
 			var altNum:Int = curAlt ? 1 : 0;
 			var curOption:Array<Dynamic> = options[curOptions[curSelected]];
+			// dont leave an empty slot before it
+			var used:Int = onKeyboardMode ? ClientPrefs.keyBinds.get(curOption[2]).length : ClientPrefs.gamepadBinds.get(curOption[2]).length;
+			if(altNum > used) altNum = used;
 			if(FlxG.keys.pressed.ESCAPE || FlxG.gamepads.anyPressed(B))
 			{
 				holdingEsc += elapsed;

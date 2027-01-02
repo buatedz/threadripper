@@ -231,7 +231,7 @@ class PlayState extends MusicBeatState
     // how big to stretch the pixel art assets
     public static var daPixelZoom:Float = 6;
 
-    private var singAnimations:Array<String> = ['singLEFT', 'singDOWN', 'singUP', 'singRIGHT'];
+    private var singAnimations:Array<String> = [];
 
     public var inCutscene:Bool = false;
     public var skipCountdown:Bool = false;
@@ -299,7 +299,13 @@ class PlayState extends MusicBeatState
         PauseSubState.songName = null; // Reset to default
         playbackRate = ClientPrefs.getGameplaySetting( 'songspeed' );
 
-        keysArray = ['note_left', 'note_down', 'note_up', 'note_right'];
+        totalColumns = ExtraKeys.count( SONG );
+        keysArray = ExtraKeys.binds( totalColumns );
+        singAnimations = [for (i in 0...totalColumns) ExtraKeys.sing( totalColumns, i )];
+        // R is a note on 10k and up, so it cant kill you there
+        for (key in controls.keyboardBinds['reset'])
+            if( getKeyFromEvent( keysArray, key ) > -1 )
+                canReset = false;
 
         if( FlxG.sound.music != null )
             FlxG.sound.music.stop( );
@@ -1553,6 +1559,7 @@ class PlayState extends MusicBeatState
                 }
 
                 var swagNote:Note = new Note( spawnTime, noteColumn, oldNote );
+                swagNote.useExtraKeys( totalColumns );
                 var isAlt:Bool = section.altAnim && !gottaHitNote;
                 swagNote.gfNote = (section.gfSection && gottaHitNote == section.mustHitSection);
                 swagNote.animSuffix = isAlt ? "-alt" : "";
@@ -1572,6 +1579,7 @@ class PlayState extends MusicBeatState
                         oldNote = unspawnNotes[Std.int( unspawnNotes.length - 1 )];
 
                         var sustainNote:Note = new Note( spawnTime + (curStepCrochet * susNote), noteColumn, oldNote, true );
+                        sustainNote.useExtraKeys( totalColumns );
                         sustainNote.animSuffix = swagNote.animSuffix;
                         sustainNote.mustPress = swagNote.mustPress;
                         sustainNote.gfNote = swagNote.gfNote;
@@ -1723,7 +1731,7 @@ class PlayState extends MusicBeatState
     {
         var strumLineX:Float = ClientPrefs.data.middleScroll ? STRUM_X_MIDDLESCROLL : STRUM_X;
         var strumLineY:Float = ClientPrefs.data.downScroll ? (FlxG.height - 150) : 50;
-        for (i in 0...4)
+        for (i in 0...totalColumns)
         {
             // FlxG.log.add(i);
             var targetAlpha:Float = 1;
@@ -1763,6 +1771,11 @@ class PlayState extends MusicBeatState
 
             strumLineNotes.add( babyArrow );
             babyArrow.playerPosition( );
+            if( totalColumns != 4 )
+            {
+                babyArrow.useExtraKeys( totalColumns );
+                babyArrow.x = ExtraKeys.strumX( totalColumns, i, player, ClientPrefs.data.middleScroll ) + 48; // startCountdown takes the 48 back
+            }
         }
     }
 

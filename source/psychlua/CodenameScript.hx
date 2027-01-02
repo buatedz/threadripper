@@ -59,7 +59,7 @@ class CodenameScript extends HScript
 		set('StrumNote', objects.StrumNote);
 		set('Boyfriend', objects.Character);
 		set('CoolUtil', CoolUtil);
-		set('keyCount', 4);
+		set('keyCount', ExtraKeys.count(PlayState.SONG));
 
 		set('CancellableEvent', CancellableEvent);
 		set('NoteHitEvent', NoteHitEvent);

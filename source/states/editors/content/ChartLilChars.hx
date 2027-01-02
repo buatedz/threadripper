@@ -7,8 +7,6 @@ import states.editors.content.MetaNote;
 
 class ChartLilChars extends FlxGroup
 {
-	static final singAnims:Array<String> = ['singLEFT', 'singDOWN', 'singUP', 'singRIGHT'];
-
 	public var getEvents:Void->Array<EventMetaNote>;
 
 	// the window this lives in, same thing as the nps graph and information and othershit yeahea
@@ -109,7 +107,8 @@ class ChartLilChars extends FlxGroup
 	{
 		var c:Character = player ? bf : opp;
 		if(!visible || c == null) return;
-		var anim:String = singAnims[((dir % 4) + 4) % 4];
+		var keys:Int = ChartingState.GRID_COLUMNS_PER_PLAYER;
+		var anim:String = ExtraKeys.sing(keys, dir % keys);
 		if(!c.hasAnimation(anim)) return;
 		c.playAnim(anim, true);
 		if(player) bfHold = 0;

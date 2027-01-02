@@ -40,12 +40,8 @@ class EditorPlayState extends MusicBeatSubstate
 	var lastRating:FlxSprite;
 	var lastCombo:FlxSprite;
 	var lastScore:Array<FlxSprite> = [];
-	var keysArray:Array<String> = [
-		'note_left',
-		'note_down',
-		'note_up',
-		'note_right'
-	];
+	var keys:Int = ExtraKeys.count(PlayState.SONG);
+	var keysArray:Array<String> = ExtraKeys.binds(ExtraKeys.count(PlayState.SONG));
 	
 	var songHits:Int = 0;
 	var songMisses:Int = 0;
@@ -360,6 +356,7 @@ class EditorPlayState extends MusicBeatSubstate
 			}
 
 			var swagNote:Note = new Note(note.strumTime, note.noteData, oldNote, false, this);
+			swagNote.useExtraKeys(keys);
 			swagNote.mustPress = note.mustPress;
 			swagNote.sustainLength = note.sustainLength;
 			swagNote.gfNote = note.gfNote;
@@ -378,6 +375,7 @@ class EditorPlayState extends MusicBeatSubstate
 					oldNote = unspawnNotes[Std.int(unspawnNotes.length - 1)];
 
 					var sustainNote:Note = new Note(swagNote.strumTime + (curStepCrochet * susNote), note.noteData, oldNote, true, this);
+					sustainNote.useExtraKeys(keys);
 					sustainNote.mustPress = swagNote.mustPress;
 					sustainNote.gfNote = swagNote.gfNote;
 					sustainNote.noteType = swagNote.noteType;
@@ -446,7 +444,7 @@ class EditorPlayState extends MusicBeatSubstate
 	{
 		var strumLineX:Float = ClientPrefs.data.middleScroll ? PlayState.STRUM_X_MIDDLESCROLL : PlayState.STRUM_X;
 		var strumLineY:Float = ClientPrefs.data.downScroll ? (FlxG.height - 150) : 50;
-		for (i in 0...4)
+		for (i in 0...keys)
 		{
 			// FlxG.log.add(i);
 			var targetAlpha:Float = 1;
@@ -476,6 +474,11 @@ class EditorPlayState extends MusicBeatSubstate
 
 			strumLineNotes.add(babyArrow);
 			babyArrow.playerPosition();
+			if(keys != 4)
+			{
+				babyArrow.useExtraKeys(keys);
+				babyArrow.x = ExtraKeys.strumX(keys, i, player, ClientPrefs.data.middleScroll);
+			}
 		}
 	}
 
