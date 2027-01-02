@@ -350,6 +350,7 @@ class Playfield
 			var ch:Character = l < keys ? game.dad : game.boyfriend;
 			if(ch == null) continue;
 			if (fresh) {
+				if(l < keys && game.songName != 'tutorial') game.camZooming = true;
 				ch.playAnim(ExtraKeys.sing(keys, l % keys), true);
 				game.callOnLuas(l < keys ? 'opponentNoteHit' : 'goodNoteHit', [-1, l % keys, '', false]);
 				game.codenameHit(null, l % keys, l >= keys, l < keys);
